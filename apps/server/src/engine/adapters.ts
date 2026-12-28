@@ -325,8 +325,8 @@ export async function pingProjectTarget(project: Project): Promise<{
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   const start = performance.now();
+  let probeUrl = project.endpointUrl;
   try {
-    let probeUrl = project.endpointUrl;
     let method: 'GET' | 'HEAD' = 'HEAD';
     if (project.adapterType === 'kba-sse') {
       probeUrl = new URL('/api/health', project.endpointUrl).toString();
@@ -349,10 +349,20 @@ export async function pingProjectTarget(project: Project): Promise<{
       checkedAt,
     };
   } catch (err) {
+    const cause = err instanceof Error ? (err as Error & { cause?: { code?: string; message?: string } }).cause : undefined;
+    const code = cause?.code ?? '';
+    let friendly = err instanceof Error ? err.message : '连接超时或不可达';
+    if (code === 'ECONNREFUSED') {
+      friendly = `目标服务未启动或端口未监听 (${probeUrl})`;
+    } else if (code === 'ENOTFOUND') {
+      friendly = `域名无法解析 (${probeUrl})`;
+    } else if (err instanceof Error && err.name === 'AbortError') {
+      friendly = `连接超时 >5s (${probeUrl})`;
+    }
     return {
       reachable: false,
       latencyMs: Math.max(1, Math.round(performance.now() - start)),
-      statusText: err instanceof Error ? err.message : '连接超时或不可达',
+      statusText: friendly,
       checkedAt,
     };
   } finally {

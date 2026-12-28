@@ -19,7 +19,7 @@ export function formatTime(iso: string | null | undefined): string {
 export function VerdictBadge({ verdict }: { verdict: GateVerdict | null | undefined }) {
   if (!verdict || verdict === 'PENDING') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
         <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
         待裁决
       </span>
@@ -27,7 +27,7 @@ export function VerdictBadge({ verdict }: { verdict: GateVerdict | null | undefi
   }
   if (verdict === 'PASS') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
         PASS 通过
       </span>
@@ -35,14 +35,14 @@ export function VerdictBadge({ verdict }: { verdict: GateVerdict | null | undefi
   }
   if (verdict === 'WARN') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
         WARN 预警
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
+    <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
       <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
       BLOCK 阻断
     </span>

@@ -195,13 +195,13 @@ export function ProjectsPage({
               className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:border-indigo-200 transition"
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-semibold text-slate-900">{p.name}</h3>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
                       {PROJECT_TYPE_LABELS[p.type]}
                     </span>
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
                       {p.environment}
                     </span>
                   </div>
