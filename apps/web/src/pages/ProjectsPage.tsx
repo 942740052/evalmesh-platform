@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  Settings2,
 } from 'lucide-react';
 import {
   ADAPTER_TYPES,
@@ -33,6 +34,15 @@ export function ProjectsPage({
   const [keyword, setKeyword] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editProject, setEditProject] = useState<Project | null>(null);
+  const [editForm, setEditForm] = useState({
+    environment: '',
+    baselineVersion: '',
+    endpointUrl: '',
+    authUrl: '',
+    authUsername: '',
+    authHeader: '',
+  });
   const [guideProject, setGuideProject] = useState<Project | null>(null);
   const [pingResult, setPingResult] = useState<
     Record<string, { reachable: boolean; latencyMs: number; statusText: string }>
@@ -129,6 +139,59 @@ export function ProjectsPage({
     setCopiedId(id);
     onToast('已复制到剪贴板');
     setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const openEditModal = (p: Project) => {
+    setEditProject(p);
+    setEditForm({
+      environment: p.environment,
+      baselineVersion: p.baselineVersion,
+      endpointUrl: p.endpointUrl,
+      authUrl: p.adapterConfig.authUrl ?? '',
+      authUsername: p.adapterConfig.authUsername ?? '',
+      authHeader: p.adapterConfig.headers?.Authorization ?? '',
+    });
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editProject) return;
+    try {
+      const nextHeaders = { ...(editProject.adapterConfig.headers ?? {}) };
+      if (editForm.authHeader.trim()) {
+        nextHeaders.Authorization = editForm.authHeader.trim().startsWith('Bearer ')
+          ? editForm.authHeader.trim()
+          : `Bearer ${editForm.authHeader.trim()}`;
+      } else {
+        delete nextHeaders.Authorization;
+      }
+
+      let nextAuthUrl = editForm.authUrl.trim();
+      if (editProject.adapterType === 'kba-sse' && !nextAuthUrl && editForm.endpointUrl.startsWith('http')) {
+        try {
+          nextAuthUrl = new URL('/api/auth/login', editForm.endpointUrl).toString();
+        } catch {
+          // ignore
+        }
+      }
+
+      await api.updateProject(editProject.id, {
+        environment: editForm.environment.trim(),
+        baselineVersion: editForm.baselineVersion.trim(),
+        endpointUrl: editForm.endpointUrl.trim(),
+        adapterConfig: {
+          ...editProject.adapterConfig,
+          ...(nextAuthUrl ? { authUrl: nextAuthUrl } : {}),
+          ...(editForm.authUsername.trim() ? { authUsername: editForm.authUsername.trim() } : {}),
+          headers: nextHeaders,
+        },
+      });
+      onToast(`已更新「${editProject.name}」的远程连接配置`);
+      setEditProject(null);
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '更新配置失败', 'error');
+    }
   };
 
   return (
@@ -277,7 +340,14 @@ export function ProjectsPage({
                     <span className="text-slate-400">尚未执行实时连通探测</span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => openEditModal(p)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    <Settings2 className="h-3.5 w-3.5 text-indigo-600" />
+                    编辑配置
+                  </button>
                   <button
                     onClick={() => handlePing(p)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
@@ -437,6 +507,118 @@ export function ProjectsPage({
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Edit Project Config Modal */}
+      <Modal
+        open={Boolean(editProject)}
+        onClose={() => setEditProject(null)}
+        title={`编辑接入配置 · ${editProject?.name ?? ''}`}
+        subtitle="可直接改为阿里云公网域名或 IP 地址（例如 https://你的域名/api/chat），保存后即可远程连通探测与评测"
+      >
+        {editProject && (
+          <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">运行环境标签</label>
+                <input
+                  required
+                  value={editForm.environment}
+                  onChange={(e) => setEditForm({ ...editForm, environment: e.target.value })}
+                  placeholder="如 aliyun-prod"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">当前基线版本</label>
+                <input
+                  required
+                  value={editForm.baselineVersion}
+                  onChange={(e) => setEditForm({ ...editForm, baselineVersion: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">
+                目标服务 Endpoint URL *
+              </label>
+              <input
+                required
+                value={editForm.endpointUrl}
+                onChange={(e) => {
+                  const url = e.target.value;
+                  let derivedAuth = editForm.authUrl;
+                  if (editProject.adapterType === 'kba-sse' && url.startsWith('http')) {
+                    try {
+                      derivedAuth = new URL('/api/auth/login', url).toString();
+                    } catch {
+                      // ignore partial URL while typing
+                    }
+                  }
+                  setEditForm({ ...editForm, endpointUrl: url, authUrl: derivedAuth });
+                }}
+                placeholder="https://你的阿里云域名或IP/api/chat"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            {editProject.adapterType === 'kba-sse' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    KBA 登录接口 (authUrl)
+                  </label>
+                  <input
+                    value={editForm.authUrl}
+                    onChange={(e) => setEditForm({ ...editForm, authUrl: e.target.value })}
+                    placeholder="https://你的阿里云地址/api/auth/login"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">登录用户名</label>
+                  <input
+                    value={editForm.authUsername}
+                    onChange={(e) => setEditForm({ ...editForm, authUsername: e.target.value })}
+                    placeholder="如 admin"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">
+                Authorization Bearer Token（可选，留空则读取 .env 环境变量）
+              </label>
+              <input
+                type="password"
+                value={editForm.authHeader}
+                onChange={(e) => setEditForm({ ...editForm, authHeader: e.target.value })}
+                placeholder="可直接粘贴 Bearer JWT Token，或留空使用 .env 中的 KBA_BEARER_TOKEN / EDP_BEARER_TOKEN"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditProject(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+              >
+                保存配置
+              </button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* SDK / CI Integration Guide Modal */}

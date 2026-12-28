@@ -73,6 +73,8 @@ export const api = {
   },
   createProject: (body: Record<string, unknown>) =>
     request<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
+  updateProject: (id: string, body: Record<string, unknown>) =>
+    request<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   rotateProjectKey: (id: string) =>
     request<{ id: string; apiKey: string }>(`/projects/${id}/rotate-key`, { method: 'POST' }),
   pingProject: (id: string) =>
