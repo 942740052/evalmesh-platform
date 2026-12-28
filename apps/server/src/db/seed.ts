@@ -881,21 +881,21 @@ export function ensurePhase2Seed(db: EvalMeshDB): void {
         `INSERT INTO projects (
           id, code, name, description, type, owner, environment, adapter_type, endpoint_url,
           adapter_config_json, api_key, baseline_version, status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'rag', ?, 'local-kba', 'kba-sse', ?, ?, ?, 'v1.55.2', 'ACTIVE', ?, ?)`,
+        ) VALUES (?, ?, ?, ?, 'rag', ?, 'aliyun-prod', 'kba-sse', ?, ?, ?, 'v1.55.2', 'ACTIVE', ?, ?)`,
       )
       .run(
         'proj_kba_agent',
         'proj_kba_agent',
         '企业知识库 Agent (knowledge-base-agent)',
-        '直连 942740052/knowledge-base-agent FastAPI SSE /api/chat，自动解析 event:final 中的 route/answer/citations 并检验拒答闸幻觉治理效果。',
+        '直连阿里云线上部署的 942740052/knowledge-base-agent (https://demo.zystop.cn)，自动解析 SSE event:final 中的 route/answer/citations 并检验拒答闸幻觉治理效果。',
         '942740052 · KBA 仓库',
-        'http://localhost:8000/api/chat',
+        'https://demo.zystop.cn/api/chat',
         JSON.stringify({
-          authUrl: 'http://localhost:8000/api/auth/login',
+          authUrl: 'https://demo.zystop.cn/api/auth/login',
           authUsername: 'admin',
           authPasswordEnv: 'KBA_EVAL_PASSWORD',
           bearerTokenEnv: 'KBA_BEARER_TOKEN',
-          timeoutMs: 30000,
+          timeoutMs: 45000,
         }),
         'em_live_kba_agent_bridge_6a1f9c02',
         now,

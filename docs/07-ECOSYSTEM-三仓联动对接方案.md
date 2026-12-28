@@ -26,11 +26,11 @@ flowchart LR
 
 ## 2. 端口规划（三套项目本地同时运行零冲突）
 
-| 项目 | 建议端口 | 说明 |
+| 项目 | 地址 / 端口 | 说明 |
 | :--- | :---: | :--- |
-| **evalmesh-platform（前端 / 后端）** | `5173` / `4100` | EvalMesh 默认端口 |
-| **knowledge-base-agent（FastAPI）** | `8000` | `uvicorn src.api.app:app --port 8000` |
-| **enterprise-data-platform（网关）** | `5174` | 在 EDP 的 `.env` 中设置 `APP_PORT=5174` 避免与 EvalMesh `5173` 冲突 |
+| **evalmesh-platform（前端 / 后端）** | `http://localhost:5173` / `:4100` | EvalMesh 本地控制台与服务 |
+| **knowledge-base-agent（阿里云线上）** | `https://demo.zystop.cn` | 已直连阿里云生产环境（`GET /api/health`、`POST /api/chat`） |
+| **enterprise-data-platform（网关）** | `http://localhost:5174` | 在 EDP 的 `.env` 中设置 `APP_PORT=5174` 避免与 EvalMesh `5173` 冲突 |
 
 ---
 
