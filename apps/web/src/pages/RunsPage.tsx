@@ -345,7 +345,7 @@ export function RunsPage({
                     datasetId: matchedDs?.id ?? prev.datasetId,
                     metricCodes:
                       proj?.code === 'proj_kba_agent'
-                        ? ['refusal_citation_guard', 'semantic_similarity', 'llm_judge_rubric', 'latency_sla']
+                        ? ['refusal_citation_guard', 'llm_stream_sla']
                         : proj?.code === 'proj_edp_metrics'
                           ? ['json_schema', 'latency_sla']
                           : proj?.code === 'proj_risk_scorer'

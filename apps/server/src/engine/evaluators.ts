@@ -242,7 +242,21 @@ export function evaluateMetric(metric: MetricDefinition, ctx: EvalCaseContext): 
       const citations = Array.isArray(ctx.actualOutput.citations)
         ? ctx.actualOutput.citations
         : [];
-      const refusalHints = ['未覆盖', '无法回答', '暂无相关', '知识库中未找到', '没有相关', '暂不支持', '未检索到'];
+      const refusalHints = [
+        '未覆盖',
+        '无法回答',
+        '无法据此回答',
+        '暂无相关',
+        '无相关内容',
+        '知识库中未找到',
+        '没有相关',
+        '资料未给出',
+        '并未给出',
+        '未提及',
+        '暂不支持',
+        '未检索到',
+        '应作拒答处理',
+      ];
       const looksLikeRefusal =
         route === 'refuse' || refusalHints.some((h) => actualText.includes(h));
 

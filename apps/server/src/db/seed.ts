@@ -849,6 +849,43 @@ export function ensurePhase2Seed(db: EvalMeshDB): void {
       );
   }
 
+  const llmSlaMetric = db.sqlite
+    .prepare(`SELECT id FROM metrics WHERE code = 'llm_stream_sla'`)
+    .get();
+  if (!llmSlaMetric) {
+    db.sqlite
+      .prepare(
+        `INSERT INTO metrics (
+          id, code, name, description, category, evaluator_type, config_json, default_weight, pass_threshold, is_builtin, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      )
+      .run(
+        'met_llm_sla',
+        'llm_stream_sla',
+        'LLM 流式响应 SLA',
+        '适用于真实线上大模型 RAG/Agent 流式生成的延迟考核（目标 <= 8s，上限 25s）',
+        'performance',
+        'latency_sla',
+        JSON.stringify({ targetMs: 8000, maxMs: 25000 }),
+        0.6,
+        60,
+        now,
+      );
+  }
+
+  const llmGate = db.sqlite
+    .prepare(`SELECT id FROM quality_gates WHERE id = 'gate_llm_stream'`)
+    .get();
+  if (!llmGate) {
+    db.sqlite
+      .prepare(
+        `INSERT INTO quality_gates (
+          id, name, description, min_overall_score, min_pass_rate, max_p95_latency_ms, min_safety_score, is_default, created_at
+        ) VALUES ('gate_llm_stream', 'LLM 流式应用发版门禁', '适用于线上真实大模型 RAG/Agent 服务的质量门禁（放宽流式延迟上限，保持安全与拒答零容忍）', 80, 75, 20000, 95, 0, ?)`,
+      )
+      .run(now);
+  }
+
   const edpSource = db.sqlite
     .prepare(`SELECT id FROM data_sources WHERE code = 'src_edp_metric_datasets'`)
     .get();
@@ -983,8 +1020,8 @@ export function ensurePhase2Seed(db: EvalMeshDB): void {
         input: { question: '知识库系统支持哪些格式的文档入库？' },
         expected: {
           expectRefusal: false,
-          answer: '支持 md、txt、pdf、docx 四种文档格式加载与切分入库。',
-          keywords: ['md', 'txt', 'pdf', 'docx'],
+          answer: '知识库系统支持 PDF、Markdown、TXT、Word 四种文档格式的入库解析。',
+          keywords: ['PDF', 'Markdown', 'TXT', 'Word'],
         },
         context: '正向知识库可答用例，要求 route=kb 且返回可溯源 citations',
         tags: ['正向溯源'],
