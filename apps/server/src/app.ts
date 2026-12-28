@@ -1,0 +1,58 @@
+import express, { type Express } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { ERROR_CODES } from '@evalmesh/shared';
+import type { EvalMeshDB } from './db/database.js';
+import {
+  AppError,
+  errorHandler,
+  requestContextMiddleware,
+  sendSuccess,
+} from './middleware/context.js';
+import { authContextMiddleware, autoAuditMiddleware } from './middleware/auth.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createDashboardRouter } from './routes/dashboard.js';
+import { createProjectsRouter } from './routes/projects.js';
+import { createDatasetsRouter } from './routes/datasets.js';
+import { createMetricsRouter } from './routes/metrics.js';
+import { createRunsRouter } from './routes/runs.js';
+import { createDataMeshRouter } from './routes/datamesh.js';
+import { createGovernanceRouter } from './routes/governance.js';
+import { createOpenApiRouter } from './routes/open.js';
+
+export function createApp(db: EvalMeshDB): Express {
+  const app = express();
+
+  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(cors());
+  app.use(express.json({ limit: '5mb' }));
+  app.use(requestContextMiddleware);
+  app.use(authContextMiddleware(db));
+  app.use(autoAuditMiddleware(db));
+
+  app.get('/api/v1/health', (req, res) => {
+    sendSuccess(req, res, {
+      service: 'EvalMesh-衡脉评测中台',
+      status: 'UP',
+      version: '2.0.0',
+      uptimeSec: Math.round(process.uptime()),
+    });
+  });
+
+  app.use('/api/v1/auth', createAuthRouter(db));
+  app.use('/api/v1/dashboard', createDashboardRouter(db));
+  app.use('/api/v1/projects', createProjectsRouter(db));
+  app.use('/api/v1/datasets', createDatasetsRouter(db));
+  app.use('/api/v1', createMetricsRouter(db));
+  app.use('/api/v1/runs', createRunsRouter(db));
+  app.use('/api/v1/datamesh', createDataMeshRouter(db));
+  app.use('/api/v1/governance', createGovernanceRouter(db));
+  app.use('/api/v1/open', createOpenApiRouter(db));
+
+  app.use((_req, _res, next) => {
+    next(new AppError(404, ERROR_CODES.NOT_FOUND, '请求的接口路径不存在'));
+  });
+
+  app.use(errorHandler);
+  return app;
+}

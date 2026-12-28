@@ -1,0 +1,28 @@
+services:
+  evalmesh-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    container_name: evalmesh-server
+    ports:
+      - "4100:4100"
+    environment:
+      PORT: "4100"
+      EVALMESH_DB_PATH: "/app/data/evalmesh.db"
+    volumes:
+      - evalmesh_data:/app/data
+    restart: unless-stopped
+
+  evalmesh-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    container_name: evalmesh-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - evalmesh-server
+    restart: unless-stopped
+
+volumes:
+  evalmesh_data:

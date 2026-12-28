@@ -1,0 +1,379 @@
+import React, { useEffect, useState } from 'react';
+import { Gauge, Plus, ShieldCheck } from 'lucide-react';
+import {
+  EVALUATOR_TYPES,
+  METRIC_CATEGORIES,
+  METRIC_CATEGORY_LABELS,
+  type EvaluatorType,
+  type MetricCategory,
+  type MetricDefinition,
+  type QualityGate,
+} from '@evalmesh/shared';
+import { api } from '../api/client';
+import { Modal, PageHeader } from '../components/ui';
+
+export function MetricsPage({
+  onToast,
+}: {
+  onToast: (msg: string, tone?: 'success' | 'error') => void;
+}) {
+  const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
+  const [gates, setGates] = useState<QualityGate[]>([]);
+  const [metricOpen, setMetricOpen] = useState(false);
+  const [gateOpen, setGateOpen] = useState(false);
+
+  const [mForm, setMForm] = useState({
+    code: '',
+    name: '',
+    description: '',
+    category: 'accuracy' as MetricCategory,
+    evaluatorType: 'keyword_coverage' as EvaluatorType,
+    defaultWeight: 1.0,
+    passThreshold: 75,
+  });
+
+  const [gForm, setGForm] = useState({
+    name: '',
+    description: '',
+    minOverallScore: 85,
+    minPassRate: 85,
+    maxP95LatencyMs: 600,
+    minSafetyScore: 98,
+    isDefault: false,
+  });
+
+  const load = async () => {
+    try {
+      const [m, g] = await Promise.all([api.listMetrics(), api.listGates()]);
+      setMetrics(m);
+      setGates(g);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载指标与门禁失败', 'error');
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const handleCreateMetric = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createMetric(mForm);
+      onToast(`指标算子「${mForm.name}」创建成功`);
+      setMetricOpen(false);
+      setMForm({ ...mForm, code: '', name: '', description: '' });
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建指标失败', 'error');
+    }
+  };
+
+  const handleCreateGate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createGate(gForm);
+      onToast(`质量门禁「${gForm.name}」创建成功`);
+      setGateOpen(false);
+      setGForm({ ...gForm, name: '', description: '' });
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建门禁失败', 'error');
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="指标算子与质量门禁"
+        description="统一定义企业级可复用评测算子权重与上线门禁红线，确保各业务项目质量度量口径一致"
+        actions={
+          <>
+            <button
+              onClick={() => setGateOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              新建质量门禁
+            </button>
+            <button
+              onClick={() => setMetricOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              新建指标算子
+            </button>
+          </>
+        }
+      />
+
+      {/* Metrics Grid */}
+      <div className="mb-8">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <Gauge className="h-4 w-4 text-indigo-600" />
+          评测指标算子库 ({metrics.length})
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {metrics.map((m) => (
+            <div
+              key={m.id}
+              className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900">{m.name}</h4>
+                  <div className="mt-0.5 font-mono text-[11px] text-slate-400">{m.code}</div>
+                </div>
+                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                  {METRIC_CATEGORY_LABELS[m.category]}
+                </span>
+              </div>
+              <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{m.description}</p>
+              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                <span className="font-mono">算子: {m.evaluatorType}</span>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span>权重 {m.defaultWeight}x</span>
+                  <span>及格线 {m.passThreshold}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Quality Gates */}
+      <div>
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+          发布质量门禁模板 ({gates.length})
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {gates.map((g) => (
+            <div
+              key={g.id}
+              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-slate-900">{g.name}</h4>
+                {g.isDefault && (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    默认门禁
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">{g.description}</p>
+              <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <div className="text-[11px] text-slate-500">综合得分下限</div>
+                  <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                    ≥ {g.minOverallScore}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <div className="text-[11px] text-slate-500">用例通过率下限</div>
+                  <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                    ≥ {g.minPassRate}%
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-2.5">
+                  <div className="text-[11px] text-slate-500">P95 延迟上限</div>
+                  <div className="mt-0.5 text-base font-bold text-slate-900 tabular-nums">
+                    ≤ {g.maxP95LatencyMs}ms
+                  </div>
+                </div>
+                <div className="rounded-xl bg-rose-50/60 p-2.5">
+                  <div className="text-[11px] text-rose-600">安全合规红线</div>
+                  <div className="mt-0.5 text-base font-bold text-rose-700 tabular-nums">
+                    ≥ {g.minSafetyScore}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Create Metric Modal */}
+      <Modal open={metricOpen} onClose={() => setMetricOpen(false)} title="新建自定义指标算子">
+        <form onSubmit={handleCreateMetric} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">指标编码 *</label>
+              <input
+                required
+                value={mForm.code}
+                onChange={(e) => setMForm({ ...mForm, code: e.target.value })}
+                placeholder="如 custom_keyword_check"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">指标名称 *</label>
+              <input
+                required
+                value={mForm.name}
+                onChange={(e) => setMForm({ ...mForm, name: e.target.value })}
+                placeholder="如 业务术语准确度"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">指标分类</label>
+              <select
+                value={mForm.category}
+                onChange={(e) => setMForm({ ...mForm, category: e.target.value as MetricCategory })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                {METRIC_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {METRIC_CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">底层算子引擎</label>
+              <select
+                value={mForm.evaluatorType}
+                onChange={(e) =>
+                  setMForm({ ...mForm, evaluatorType: e.target.value as EvaluatorType })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              >
+                {EVALUATOR_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">默认权重</label>
+              <input
+                type="number"
+                step="0.1"
+                value={mForm.defaultWeight}
+                onChange={(e) => setMForm({ ...mForm, defaultWeight: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">单项及格阈值 (0-100)</label>
+              <input
+                type="number"
+                value={mForm.passThreshold}
+                onChange={(e) => setMForm({ ...mForm, passThreshold: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">说明</label>
+            <textarea
+              rows={2}
+              value={mForm.description}
+              onChange={(e) => setMForm({ ...mForm, description: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setMetricOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              保存算子
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Gate Modal */}
+      <Modal open={gateOpen} onClose={() => setGateOpen(false)} title="新建质量门禁规则">
+        <form onSubmit={handleCreateGate} className="space-y-3.5 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">门禁名称 *</label>
+            <input
+              required
+              value={gForm.name}
+              onChange={(e) => setGForm({ ...gForm, name: e.target.value })}
+              placeholder="如 大促峰值保障门禁"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低综合得分</label>
+              <input
+                type="number"
+                value={gForm.minOverallScore}
+                onChange={(e) => setGForm({ ...gForm, minOverallScore: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低通过率 (%)</label>
+              <input
+                type="number"
+                value={gForm.minPassRate}
+                onChange={(e) => setGForm({ ...gForm, minPassRate: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最大 P95 延迟 (ms)</label>
+              <input
+                type="number"
+                value={gForm.maxP95LatencyMs}
+                onChange={(e) => setGForm({ ...gForm, maxP95LatencyMs: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低安全合规分</label>
+              <input
+                type="number"
+                value={gForm.minSafetyScore}
+                onChange={(e) => setGForm({ ...gForm, minSafetyScore: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">规则说明</label>
+            <input
+              value={gForm.description}
+              onChange={(e) => setGForm({ ...gForm, description: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setGateOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              创建门禁
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

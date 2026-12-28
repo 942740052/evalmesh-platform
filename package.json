@@ -1,0 +1,27 @@
+{
+  "name": "evalmesh-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EvalMesh-衡脉评测中台 — 统一多项目质量度量与数据中台双向联动平台",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@evalmesh/shared && npm run build --workspace=@evalmesh/sdk",
+    "build": "npm run build:packages && npm run build --workspace=@evalmesh/server && npm run build --workspace=@evalmesh/web",
+    "dev:server": "npm run dev --workspace=@evalmesh/server",
+    "dev:web": "npm run dev --workspace=@evalmesh/web",
+    "dev": "concurrently -k -n SERVER,WEB -c cyan,magenta \"npm run dev:server\" \"npm run dev:web\"",
+    "typecheck": "npm run typecheck --workspace=@evalmesh/shared && npm run typecheck --workspace=@evalmesh/sdk && npm run typecheck --workspace=@evalmesh/server && npm run typecheck --workspace=@evalmesh/web",
+    "test": "npm run test --workspace=@evalmesh/server && npm run test --workspace=@evalmesh/sdk",
+    "demo:mesh": "node scripts/e2e-mesh-demo.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

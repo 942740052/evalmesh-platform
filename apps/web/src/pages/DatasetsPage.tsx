@@ -1,0 +1,660 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CloudDownload,
+  Database,
+  FileUp,
+  GitBranch,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import type { DataSource, Dataset, DatasetDetail } from '@evalmesh/shared';
+import { api } from '../api/client';
+import { Modal, PageHeader, formatTime } from '../components/ui';
+
+export function DatasetsPage({
+  onToast,
+}: {
+  onToast: (msg: string, tone?: 'success' | 'error') => void;
+}) {
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [sources, setSources] = useState<DataSource[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<DatasetDetail | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [addCaseOpen, setAddCaseOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState(
+    `{"externalId":"IMP-001","input":{"query":"如何修改收货地址？"},"expected":{"answer":"未发货订单可在订单详情页直接点击修改地址，已发货订单需联系快递或客服协助拦截改址。","keywords":["订单详情页","修改地址","已发货"]},"difficulty":"easy"}\n{"externalId":"IMP-002","input":{"query":"企业对公转账怎么获取回执单？"},"expected":{"answer":"对公转账到账后可在企业工作台-资金明细中一键下载加盖电子章的银行收款回执单。","keywords":["企业工作台","资金明细","电子章"]},"difficulty":"medium"}`,
+  );
+
+  const [dsForm, setDsForm] = useState({
+    code: '',
+    name: '',
+    description: '',
+    version: 'v1.0.0',
+    domain: '通用业务',
+    sourceId: '',
+  });
+
+  const [caseForm, setCaseForm] = useState({
+    externalId: '',
+    query: '',
+    expectedAnswer: '',
+    keywords: '',
+    context: '',
+    difficulty: 'medium' as 'easy' | 'medium' | 'hard',
+  });
+
+  const loadList = async () => {
+    try {
+      const [dsList, srcList] = await Promise.all([api.listDatasets(), api.listSources()]);
+      setDatasets(dsList);
+      setSources(srcList);
+      if (!selectedId && dsList.length > 0) {
+        setSelectedId(dsList[0].id);
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载数据集失败', 'error');
+    }
+  };
+
+  const loadDetail = async (id: string) => {
+    try {
+      setDetail(await api.getDataset(id));
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载数据集详情失败', 'error');
+    }
+  };
+
+  useEffect(() => {
+    void loadList();
+  }, []);
+
+  useEffect(() => {
+    if (selectedId) {
+      void loadDetail(selectedId);
+    }
+  }, [selectedId]);
+
+  const handleSync = async (ds: Dataset) => {
+    setSyncingId(ds.id);
+    try {
+      const res = await api.syncDataset(ds.id);
+      onToast(
+        `已从数据中台拉取 ${res.syncedCount} 条最新样本，版本升至 ${res.newVersion}（快照 ${res.snapshotId}）`,
+      );
+      await loadList();
+      if (selectedId === ds.id) await loadDetail(ds.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '同步数据中台失败', 'error');
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const handleCreateDataset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const created = await api.createDataset({
+        ...dsForm,
+        sourceId: dsForm.sourceId || null,
+        tags: [dsForm.domain],
+      });
+      onToast(`数据集「${created.name}」创建成功`);
+      setCreateOpen(false);
+      setDsForm({
+        code: '',
+        name: '',
+        description: '',
+        version: 'v1.0.0',
+        domain: '通用业务',
+        sourceId: '',
+      });
+      await loadList();
+      setSelectedId(created.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建数据集失败', 'error');
+    }
+  };
+
+  const handleAddCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    try {
+      const keywords = caseForm.keywords
+        .split(/[,，、\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await api.addDatasetCases(detail.id, [
+        {
+          externalId: caseForm.externalId.trim() || undefined,
+          input: { query: caseForm.query.trim() },
+          expected: {
+            answer: caseForm.expectedAnswer.trim(),
+            ...(keywords.length > 0 ? { keywords } : {}),
+          },
+          context: caseForm.context.trim(),
+          tags: ['人工录入'],
+          difficulty: caseForm.difficulty,
+        },
+      ]);
+      onToast('评测用例已添加');
+      setAddCaseOpen(false);
+      setCaseForm({
+        externalId: '',
+        query: '',
+        expectedAnswer: '',
+        keywords: '',
+        context: '',
+        difficulty: 'medium',
+      });
+      await loadList();
+      await loadDetail(detail.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '新增用例失败', 'error');
+    }
+  };
+
+  const handleDeleteCase = async (caseId: string) => {
+    if (!detail) return;
+    try {
+      await api.deleteDatasetCase(detail.id, caseId);
+      onToast('已删除该评测用例');
+      await loadList();
+      await loadDetail(detail.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除失败', 'error');
+    }
+  };
+
+  const handleBatchImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    try {
+      const lines = importText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) {
+        onToast('请输入至少一条 JSONL 或 CSV 数据', 'error');
+        return;
+      }
+
+      const parsedCases: Array<Record<string, unknown>> = [];
+      if (lines[0].startsWith('{')) {
+        for (const line of lines) {
+          const obj = JSON.parse(line) as Record<string, unknown>;
+          parsedCases.push({
+            externalId: obj.externalId ? String(obj.externalId) : undefined,
+            input:
+              typeof obj.input === 'object' && obj.input !== null
+                ? obj.input
+                : { query: String(obj.query ?? '') },
+            expected:
+              typeof obj.expected === 'object' && obj.expected !== null
+                ? obj.expected
+                : { answer: String(obj.answer ?? '') },
+            context: String(obj.context ?? ''),
+            tags: Array.isArray(obj.tags) ? obj.tags : ['批量导入'],
+            difficulty: obj.difficulty ?? 'medium',
+          });
+        }
+      } else {
+        // Simple CSV: externalId,query,expectedAnswer,keywords(| separated),difficulty
+        const startIdx = lines[0].toLowerCase().includes('query') ? 1 : 0;
+        for (let i = startIdx; i < lines.length; i++) {
+          const cols = lines[i].split(',').map((s) => s.trim());
+          if (cols.length < 2) continue;
+          const kws = cols[3] ? cols[3].split('|').filter(Boolean) : [];
+          parsedCases.push({
+            externalId: cols[0] || undefined,
+            input: { query: cols[1] },
+            expected: { answer: cols[2] ?? '', ...(kws.length > 0 ? { keywords: kws } : {}) },
+            tags: ['CSV导入'],
+            difficulty: cols[4] === 'hard' || cols[4] === 'easy' ? cols[4] : 'medium',
+          });
+        }
+      }
+
+      const res = await api.addDatasetCases(detail.id, parsedCases);
+      onToast(`批量导入成功，共写入 ${res.upsertedCount} 条评测用例`);
+      setImportOpen(false);
+      await loadList();
+      await loadDetail(detail.id);
+    } catch (err) {
+      onToast(err instanceof Error ? `导入解析失败：${err.message}` : '批量导入失败', 'error');
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="评测数据集与数据中台同步"
+        description="统一管理版本化黄金评测集，一键从上游星河数据中台拉取 DWD 样本并完整追踪血缘快照"
+        actions={
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+          >
+            <Plus className="h-4 w-4" />
+            新建评测数据集
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left: Dataset List */}
+        <div className="space-y-3 lg:col-span-4">
+          {datasets.map((ds) => {
+            const active = ds.id === selectedId;
+            return (
+              <div
+                key={ds.id}
+                onClick={() => setSelectedId(ds.id)}
+                className={`cursor-pointer rounded-2xl border p-4 transition ${
+                  active
+                    ? 'border-indigo-500 bg-indigo-50/40 shadow-sm ring-1 ring-indigo-500/20'
+                    : 'border-slate-200/80 bg-white hover:border-indigo-200'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">{ds.name}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      {ds.code} · {ds.version}
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+                    {ds.caseCount} 条
+                  </span>
+                </div>
+
+                {ds.sourceTable && (
+                  <div className="mt-3 rounded-lg bg-white/90 px-2.5 py-2 text-[11px] ring-1 ring-slate-200/70">
+                    <div className="flex items-center gap-1.5 font-medium text-indigo-700">
+                      <GitBranch className="h-3.5 w-3.5" />
+                      血缘来源：{ds.sourcePlatform}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-slate-500">
+                      表：{ds.sourceTable}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-slate-400">
+                      快照：{ds.lineageSnapshotId ?? '未同步'}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
+                  <span>更新于 {formatTime(ds.updatedAt)}</span>
+                  {ds.sourceId && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleSync(ds);
+                      }}
+                      disabled={syncingId === ds.id}
+                      className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      <CloudDownload
+                        className={`h-3 w-3 ${syncingId === ds.id ? 'animate-bounce' : ''}`}
+                      />
+                      {syncingId === ds.id ? '同步中...' : '从数据中台同步'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Right: Cases Detail */}
+        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs lg:col-span-8 overflow-hidden flex flex-col">
+          {detail ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Database className="h-4 w-4 text-indigo-600" />
+                    <h3 className="text-sm font-semibold text-slate-900">{detail.name}</h3>
+                    <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700">
+                      {detail.version}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">{detail.description}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setImportOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <FileUp className="h-3.5 w-3.5 text-indigo-600" />
+                    批量导入 JSONL/CSV
+                  </button>
+                  <button
+                    onClick={() => setAddCaseOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增评测用例
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100 overflow-y-auto max-h-[640px]">
+                {detail.cases.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-slate-400">
+                    该数据集暂无样本，可点击右上角新增或从数据中台一键拉取
+                  </div>
+                ) : (
+                  detail.cases.map((c) => (
+                    <div key={c.id} className="p-4 hover:bg-slate-50/70 transition">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-indigo-700">
+                            {c.externalId}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                              c.difficulty === 'hard'
+                                ? 'bg-rose-50 text-rose-700'
+                                : c.difficulty === 'medium'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {c.difficulty}
+                          </span>
+                          {c.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        <button
+                          onClick={() => handleDeleteCase(c.id)}
+                          className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="删除用例"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 text-xs">
+                        <div className="rounded-lg bg-slate-50 p-2.5 ring-1 ring-slate-100">
+                          <div className="mb-1 text-[10px] font-semibold uppercase text-slate-400">
+                            输入 Input
+                          </div>
+                          <div className="text-slate-800 break-words">
+                            {typeof c.input.query === 'string'
+                              ? c.input.query
+                              : JSON.stringify(c.input)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-emerald-50/50 p-2.5 ring-1 ring-emerald-100">
+                          <div className="mb-1 text-[10px] font-semibold uppercase text-emerald-600">
+                            标准答案 / 期望 Expected
+                          </div>
+                          <div className="text-slate-800 break-words">
+                            {typeof c.expected.answer === 'string'
+                              ? c.expected.answer
+                              : JSON.stringify(c.expected)}
+                          </div>
+                          {Array.isArray(c.expected.keywords) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {c.expected.keywords.map((kw) => (
+                                <span
+                                  key={String(kw)}
+                                  className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800"
+                                >
+                                  要点：{String(kw)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="p-10 text-center text-xs text-slate-400">请选择左侧评测数据集</div>
+          )}
+        </div>
+      </div>
+
+      {/* Create Dataset Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="新建评测数据集"
+        subtitle="可绑定上游数据中台数据源，实现样本定期拉取与血缘自动登记"
+      >
+        <form onSubmit={handleCreateDataset} className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">数据集编码 *</label>
+              <input
+                required
+                value={dsForm.code}
+                onChange={(e) => setDsForm({ ...dsForm, code: e.target.value })}
+                placeholder="如 ds_search_bench"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">数据集名称 *</label>
+              <input
+                required
+                value={dsForm.name}
+                onChange={(e) => setDsForm({ ...dsForm, name: e.target.value })}
+                placeholder="如 搜索相关性评测集"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">业务域</label>
+              <input
+                value={dsForm.domain}
+                onChange={(e) => setDsForm({ ...dsForm, domain: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">初始版本号</label>
+              <input
+                value={dsForm.version}
+                onChange={(e) => setDsForm({ ...dsForm, version: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">绑定上游数据中台源表（可选）</label>
+            <select
+              value={dsForm.sourceId}
+              onChange={(e) => setDsForm({ ...dsForm, sourceId: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="">暂不绑定（纯本地维护）</option>
+              {sources.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.platformName} · {s.sourceTable} ({s.name})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">描述</label>
+            <textarea
+              rows={2}
+              value={dsForm.description}
+              onChange={(e) => setDsForm({ ...dsForm, description: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              创建数据集
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Case Modal */}
+      <Modal
+        open={addCaseOpen}
+        onClose={() => setAddCaseOpen(false)}
+        title={`新增评测用例 · ${detail?.name ?? ''}`}
+      >
+        <form onSubmit={handleAddCase} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">用例编号（可选）</label>
+              <input
+                value={caseForm.externalId}
+                onChange={(e) => setCaseForm({ ...caseForm, externalId: e.target.value })}
+                placeholder="如 CS-009（留空自动生成）"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">难度等级</label>
+              <select
+                value={caseForm.difficulty}
+                onChange={(e) =>
+                  setCaseForm({
+                    ...caseForm,
+                    difficulty: e.target.value as 'easy' | 'medium' | 'hard',
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                <option value="easy">Easy 基础</option>
+                <option value="medium">Medium 标准</option>
+                <option value="hard">Hard 复杂边界</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">输入问题 / Query *</label>
+            <textarea
+              required
+              rows={2}
+              value={caseForm.query}
+              onChange={(e) => setCaseForm({ ...caseForm, query: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">标准期望回答 *</label>
+            <textarea
+              required
+              rows={2}
+              value={caseForm.expectedAnswer}
+              onChange={(e) => setCaseForm({ ...caseForm, expectedAnswer: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">核心要点关键词（逗号分隔）</label>
+            <input
+              value={caseForm.keywords}
+              onChange={(e) => setCaseForm({ ...caseForm, keywords: e.target.value })}
+              placeholder="如 7天, 原路退回, 免运费"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddCaseOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              保存用例
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Batch Import JSONL / CSV Modal */}
+      <Modal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title={`批量导入评测用例 · ${detail?.name ?? ''}`}
+        subtitle="支持上传或粘贴 JSONL（每行一条 JSON）或 CSV（externalId,query,expectedAnswer,kw1|kw2,difficulty）"
+        maxWidth="max-w-2xl"
+      >
+        <form onSubmit={handleBatchImport} className="space-y-3.5 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">从本地文件加载（.jsonl / .csv）</label>
+            <input
+              type="file"
+              accept=".jsonl,.json,.csv,.txt"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setImportText(String(reader.result ?? ''));
+                reader.readAsText(file, 'utf-8');
+              }}
+              className="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">导入内容预览 / 编辑</label>
+            <textarea
+              rows={8}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-200 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setImportOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              确认批量导入
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

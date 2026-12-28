@@ -1,0 +1,444 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ClipboardList,
+  Cpu,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import {
+  USER_ROLES,
+  USER_ROLE_LABELS,
+  type AuditLogEntry,
+  type UserAccount,
+  type UserRole,
+} from '@evalmesh/shared';
+import { api, setStoredAuthToken } from '../api/client';
+import { Modal, PageHeader, formatTime } from '../components/ui';
+
+const ROLE_MATRIX: Array<{ capability: string; admin: boolean; engineer: boolean; qa: boolean; data_eng: boolean }> = [
+  { capability: '注册接入项目 / 重置 Open API Key', admin: true, engineer: false, qa: false, data_eng: false },
+  { capability: '维护评测数据集 & 批量导入', admin: true, engineer: false, qa: true, data_eng: true },
+  { capability: '配置指标算子与质量门禁规则', admin: true, engineer: false, qa: true, data_eng: false },
+  { capability: '发起评测任务 / 版本回归对比', admin: true, engineer: true, qa: true, data_eng: false },
+  { capability: '管理数据中台上下游通道 / 重推 Outbox', admin: true, engineer: false, qa: false, data_eng: true },
+  { capability: '管理定时巡检与飞书/钉钉告警', admin: true, engineer: false, qa: true, data_eng: false },
+  { capability: '新建账号与查看全链路审计日志', admin: true, engineer: false, qa: false, data_eng: false },
+];
+
+export function SecurityAuditPage({
+  currentUser,
+  onUserChanged,
+  onToast,
+}: {
+  currentUser: UserAccount | null;
+  onUserChanged: (user: UserAccount) => void;
+  onToast: (msg: string, tone?: 'success' | 'error') => void;
+}) {
+  const [subTab, setSubTab] = useState<'rbac' | 'audit' | 'runtime'>('rbac');
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [runtime, setRuntime] = useState<{
+    version: string;
+    dbDriver: string;
+    requireAuth: boolean;
+    llmJudgeMode: string;
+    llmJudgeModel: string;
+    nodeVersion: string;
+  } | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [uForm, setUForm] = useState({
+    username: '',
+    displayName: '',
+    password: 'EvalMesh@2026',
+    role: 'engineer' as UserRole,
+    department: '算法工程组',
+  });
+
+  const loadAll = async () => {
+    try {
+      const [u, l, rt] = await Promise.all([
+        api.listUsers(),
+        api.listAuditLogs(roleFilter),
+        api.getRuntimeConfig(),
+      ]);
+      setUsers(u);
+      setLogs(l);
+      setRuntime(rt);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '加载权限与审计信息失败', 'error');
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+  }, [roleFilter]);
+
+  const handleQuickSwitch = async (username: string) => {
+    try {
+      const session = await api.login(username, 'EvalMesh@2026');
+      setStoredAuthToken(session.token);
+      onUserChanged(session.user);
+      onToast(`已切换身份为：${session.user.displayName} (${USER_ROLE_LABELS[session.user.role]})`);
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '切换身份失败', 'error');
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createUser(uForm);
+      onToast(`账号「${uForm.displayName}」创建成功`);
+      setCreateOpen(false);
+      setUForm({
+        username: '',
+        displayName: '',
+        password: 'EvalMesh@2026',
+        role: 'engineer',
+        department: '算法工程组',
+      });
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建账号失败（需管理员权限）', 'error');
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="RBAC 权限治理与操作审计"
+        description="企业级多角色权限隔离（支持一键切换体验 403 越权拦截）、全链路变更审计追踪及生产环境运行配置"
+        actions={
+          <>
+            <button
+              onClick={loadAll}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              刷新
+            </button>
+            <button
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <UserPlus className="h-4 w-4" />
+              新增成员账号
+            </button>
+          </>
+        }
+      />
+
+      {/* Sub-tabs */}
+      <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: 'rbac', label: `角色账号与权限矩阵 (${users.length})` },
+          { id: 'audit', label: `全链路操作审计日志 (${logs.length})` },
+          { id: 'runtime', label: '生产运行环境与裁判配置' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id as typeof subTab)}
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              subTab === t.id
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab 1: Users & RBAC Matrix */}
+      {subTab === 'rbac' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {users.map((u) => {
+              const isCurrent = currentUser?.username === u.username;
+              return (
+                <div
+                  key={u.id}
+                  className={`rounded-2xl border p-4 text-xs transition ${
+                    isCurrent
+                      ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/20'
+                      : 'border-slate-200/80 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{u.displayName}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                        @{u.username} · {u.department}
+                      </div>
+                    </div>
+                    <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {USER_ROLE_LABELS[u.role]}
+                    </span>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between">
+                    {isCurrent ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> 当前活跃身份
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => handleQuickSwitch(u.username)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        一键切换体验
+                      </button>
+                    )}
+                    <span className="text-[10px] text-slate-400">默认密码 EvalMesh@2026</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+            <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5 text-sm font-semibold text-slate-900">
+              <Users className="h-4 w-4 text-indigo-600" />
+              RBAC 角色权限矩阵
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3 font-medium">中台核心能力域</th>
+                    <th className="px-4 py-3 text-center font-medium">平台管理员 (admin)</th>
+                    <th className="px-4 py-3 text-center font-medium">算法工程师 (engineer)</th>
+                    <th className="px-4 py-3 text-center font-medium">质量负责人 (qa)</th>
+                    <th className="px-4 py-3 text-center font-medium">数据中台工程师 (data_eng)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ROLE_MATRIX.map((row) => (
+                    <tr key={row.capability} className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3 font-medium text-slate-800">{row.capability}</td>
+                      {[row.admin, row.engineer, row.qa, row.data_eng].map((ok, idx) => (
+                        <td key={idx} className="px-4 py-3 text-center">
+                          {ok ? (
+                            <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              允许
+                            </span>
+                          ) : (
+                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-400">
+                              受限 (403)
+                            </span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Audit Logs */}
+      {subTab === 'audit' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700"
+            >
+              <option value="all">全部角色操作</option>
+              {USER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {USER_ROLE_LABELS[r]} ({r})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3 font-medium">操作时间</th>
+                    <th className="px-4 py-3 font-medium">操作人 / 角色</th>
+                    <th className="px-4 py-3 font-medium">动作</th>
+                    <th className="px-4 py-3 font-medium">摘要</th>
+                    <th className="px-4 py-3 font-medium">追踪 Request ID</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {logs.map((l) => (
+                    <tr key={l.id} className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3 tabular-nums text-slate-500">
+                        {formatTime(l.createdAt)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="font-mono font-semibold text-slate-900">
+                          {l.actorUsername}
+                        </span>
+                        <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                          {l.actorRole}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-indigo-700">
+                        {l.action}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{l.summary}</td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-slate-400">
+                        {l.requestId}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Runtime Config */}
+      {subTab === 'runtime' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 text-xs">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Cpu className="h-4 w-4 text-indigo-600" />
+              当前服务运行态配置
+            </div>
+            {runtime && (
+              <div className="space-y-2.5">
+                {[
+                  ['平台版本', `EvalMesh v${runtime.version}`],
+                  ['持久化引擎', `${runtime.dbDriver}（已提供 PostgreSQL 生产 DDL 迁移）`],
+                  ['裁判大模型模式', runtime.llmJudgeMode === 'EXTERNAL_LLM' ? '已直连外部裁判大模型' : '本地多维 Rubric 智能仿真裁判'],
+                  ['默认裁判模型', runtime.llmJudgeModel],
+                  ['强制登录校验', runtime.requireAuth ? '已开启 (EVALMESH_REQUIRE_AUTH=true)' : '本地演示模式（支持无缝切换角色）'],
+                  ['Node.js 运行时', runtime.nodeVersion],
+                ].map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5"
+                  >
+                    <span className="text-slate-500">{k}</span>
+                    <span className="font-mono font-semibold text-slate-900">{v}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <ClipboardList className="h-4 w-4 text-emerald-600" />
+              生产环境接入真实大模型裁判 & PostgreSQL 配置参考 (.env)
+            </div>
+            <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-[11px] leading-relaxed text-emerald-200">
+{`# 1. 开启强认证模式与自定义签名密钥
+EVALMESH_REQUIRE_AUTH=true
+EVALMESH_JWT_SECRET=replace-with-your-32byte-secret
+
+# 2. 直连外部裁判大模型（支持 OpenAI / DeepSeek / 通义千问兼容接口）
+EVALMESH_JUDGE_BASE_URL=https://api.deepseek.com/v1/chat/completions
+EVALMESH_JUDGE_API_KEY=sk-xxxxxxxxxxxxxxxxxxxx
+EVALMESH_JUDGE_MODEL=deepseek-chat
+
+# 3. 生产 PostgreSQL 数据库（配合 deploy/migrations/001_init_postgres.sql）
+EVALMESH_DB_DRIVER=postgres
+DATABASE_URL=postgres://evalmesh:secret@pg-host:5432/evalmesh`}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {/* Create User Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="新增中台成员账号"
+        subtitle="仅平台管理员 (admin) 角色可执行此操作，非管理员提交将触发真实 403 RBAC 拦截"
+      >
+        <form onSubmit={handleCreateUser} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">登录用户名 *</label>
+              <input
+                required
+                value={uForm.username}
+                onChange={(e) => setUForm({ ...uForm, username: e.target.value })}
+                placeholder="如 zhangsan"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">显示姓名 *</label>
+              <input
+                required
+                value={uForm.displayName}
+                onChange={(e) => setUForm({ ...uForm, displayName: e.target.value })}
+                placeholder="如 张三 · 算法研发"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">分配角色</label>
+              <select
+                value={uForm.role}
+                onChange={(e) => setUForm({ ...uForm, role: e.target.value as UserRole })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                {USER_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {USER_ROLE_LABELS[r]} ({r})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">所属部门</label>
+              <input
+                value={uForm.department}
+                onChange={(e) => setUForm({ ...uForm, department: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">初始密码 *</label>
+            <input
+              required
+              type="password"
+              value={uForm.password}
+              onChange={(e) => setUForm({ ...uForm, password: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              确认创建
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
