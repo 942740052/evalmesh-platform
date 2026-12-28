@@ -159,7 +159,7 @@ export function SecurityAuditPage({
       {/* Tab 1: Users & RBAC Matrix */}
       {subTab === 'rbac' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {users.map((u) => {
               const isCurrent = currentUser?.username === u.username;
               return (
@@ -182,21 +182,23 @@ export function SecurityAuditPage({
                       {USER_ROLE_LABELS[u.role]}
                     </span>
                   </div>
-                  <div className="mt-4 flex items-center justify-between">
+                  <div className="mt-4 flex items-center justify-between gap-2">
                     {isCurrent ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-indigo-700">
                         <CheckCircle2 className="h-3.5 w-3.5" /> 当前活跃身份
                       </span>
                     ) : (
                       <button
                         onClick={() => handleQuickSwitch(u.username)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
                       >
                         <KeyRound className="h-3 w-3" />
                         一键切换体验
                       </button>
                     )}
-                    <span className="text-[10px] text-slate-400">默认密码 EvalMesh@2026</span>
+                    <span className="whitespace-nowrap text-[10px] text-slate-400">
+                      默认密码 EvalMesh@2026
+                    </span>
                   </div>
                 </div>
               );
@@ -339,7 +341,7 @@ export function SecurityAuditPage({
               <ClipboardList className="h-4 w-4 text-emerald-600" />
               生产环境接入真实大模型裁判 & PostgreSQL 配置参考 (.env)
             </div>
-            <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-[11px] leading-relaxed text-emerald-200">
+            <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 pb-5 font-mono text-[11px] leading-relaxed text-emerald-200">
 {`# 1. 开启强认证模式与自定义签名密钥
 EVALMESH_REQUIRE_AUTH=true
 EVALMESH_JWT_SECRET=replace-with-your-32byte-secret
