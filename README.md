@@ -40,6 +40,7 @@
 - [04-DEV-工程规范与开发指南](docs/04-DEV-工程规范与开发指南.md)
 - [05-ROADMAP-迭代规划](docs/05-ROADMAP-迭代规划.md)
 - [06-DELIVERY-项目交付与答辩指南](docs/06-DELIVERY-项目交付与答辩指南.md)
+- [07-ECOSYSTEM-三仓联动对接方案](docs/07-ECOSYSTEM-三仓联动对接方案.md)（直连 `enterprise-data-platform` + `knowledge-base-agent`）
 - [跨项目与数据中台联调样例指南](examples/README.md)
 
 ---

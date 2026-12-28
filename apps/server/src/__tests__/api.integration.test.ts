@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
@@ -178,5 +179,114 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     expect(
       (audits.body.data as Array<{ action: string }>).some((a) => a.action === 'AUTH_LOGIN'),
     ).toBe(true);
+  });
+
+  it('connects natively with KBA SSE protocol, EDP metrics query, and EDP S3 manifest export', async () => {
+    // Spin up a lightweight mock server mimicking both KBA (/api/chat SSE) and EDP (/api/v1/metrics/query)
+    const mockServer = http.createServer(async (req, res) => {
+      if (req.url === '/api/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok' }));
+        return;
+      }
+      if (req.url === '/actuator/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'UP' }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/api/chat') {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { question: string };
+        const isNegative = body.question.includes('IP') || body.question.includes('视频') || body.question.includes('客服电话');
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+        if (isNegative) {
+          res.end(
+            `event: final\ndata: ${JSON.stringify({
+              route: 'refuse',
+              answer: '知识库未覆盖该问题，已触发拒答闸。',
+              score: 0.12,
+              citations: [],
+            })}\n\n`,
+          );
+        } else {
+          res.end(
+            `event: token\ndata: ${JSON.stringify({ delta: '支持 md、txt、pdf、docx 格式。' })}\n\n` +
+              `event: final\ndata: ${JSON.stringify({
+                route: 'kb',
+                answer: '支持 md、txt、pdf、docx 四种文档格式加载与切分入库。',
+                score: 0.89,
+                citations: [{ source: 'README.md', section: '能力概览' }],
+              })}\n\n`,
+          );
+        }
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/api/v1/metrics/query') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            releaseId: 7,
+            metricVersions: ['paid_amount@1', 'refund_amount@1'],
+            dataAsOf: '2026-11-03T00:00:00Z',
+            coverage: { status: 'READY', missingDates: [], staleReason: null },
+            totals: { 'paid_amount@1': '250.00', 'refund_amount@1': '30.00' },
+            rows: [{ bizDate: '2026-11-01', values: { 'paid_amount@1': '150.00' } }],
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise<void>((resolve) => mockServer.listen(0, '127.0.0.1', () => resolve()));
+    const port = (mockServer.address() as { port: number }).port;
+
+    try {
+      // Point pre-seeded KBA & EDP projects to ephemeral mock server port
+      await request(app)
+        .patch('/api/v1/projects/proj_kba_agent')
+        .send({ endpointUrl: `http://127.0.0.1:${port}/api/chat` });
+      await request(app)
+        .patch('/api/v1/projects/proj_edp_metrics')
+        .send({ endpointUrl: `http://127.0.0.1:${port}/api/v1/metrics/query` });
+
+      // 1. Run KBA SSE evaluation with refusal_citation_guard
+      const kbaRun = await request(app).post('/api/v1/runs').send({
+        projectId: 'proj_kba_agent',
+        targetVersion: 'v1.55.2',
+        datasetId: 'ds_kba_hallucination_v1',
+        metricCodes: ['refusal_citation_guard', 'latency_sla'],
+        waitForCompletion: true,
+      });
+      expect(kbaRun.status).toBe(201);
+      expect(kbaRun.body.data.overallScore).toBe(100);
+      expect(kbaRun.body.data.gateVerdict).toBe('PASS');
+
+      // 2. Run EDP metrics query evaluation
+      const edpRun = await request(app).post('/api/v1/runs').send({
+        projectId: 'proj_edp_metrics',
+        targetVersion: 'v0.5.0',
+        datasetId: 'ds_edp_dual_domain_v1',
+        metricCodes: ['json_schema', 'latency_sla'],
+        waitForCompletion: true,
+      });
+      expect(edpRun.status).toBe(201);
+      expect(edpRun.body.data.status).toBe('COMPLETED');
+      expect(edpRun.body.data.gateVerdict).toBe('PASS');
+
+      // 3. Export metrics in EDP S3 Manifest + CSV formats
+      const manifestRes = await request(app).get('/api/v1/open/metrics/export?format=edp-manifest');
+      expect(manifestRes.status).toBe(200);
+      expect(manifestRes.body.data.schema_version).toBe(1);
+      expect(manifestRes.body.data.partitions[0].sha256).toMatch(/^[a-f0-9]{64}$/);
+
+      const csvRes = await request(app).get('/api/v1/open/metrics/export?format=edp-csv');
+      expect(csvRes.status).toBe(200);
+      expect(csvRes.headers['content-type']).toContain('text/csv');
+      expect(csvRes.text).toContain('biz_date,event_id,project_code');
+    } finally {
+      mockServer.close();
+    }
   });
 });

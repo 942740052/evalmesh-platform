@@ -208,6 +208,14 @@ export async function invokeProjectTarget(
     return invokeBuiltinSimulator(project, targetVersion, testCase);
   }
 
+  if (project.adapterType === 'kba-sse') {
+    return invokeKbaSseAdapter(project, testCase);
+  }
+
+  if (project.adapterType === 'edp-metrics-api') {
+    return invokeEdpMetricsAdapter(project, testCase);
+  }
+
   const timeoutMs = project.adapterConfig.timeoutMs ?? 15000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -318,8 +326,18 @@ export async function pingProjectTarget(project: Project): Promise<{
   const timer = setTimeout(() => controller.abort(), 5000);
   const start = performance.now();
   try {
-    const res = await fetch(project.endpointUrl, {
-      method: 'HEAD',
+    let probeUrl = project.endpointUrl;
+    let method: 'GET' | 'HEAD' = 'HEAD';
+    if (project.adapterType === 'kba-sse') {
+      probeUrl = new URL('/api/health', project.endpointUrl).toString();
+      method = 'GET';
+    } else if (project.adapterType === 'edp-metrics-api') {
+      probeUrl = new URL('/actuator/health', project.endpointUrl).toString();
+      method = 'GET';
+    }
+
+    const res = await fetch(probeUrl, {
+      method,
       headers: project.adapterConfig.headers ?? {},
       signal: controller.signal,
     });
@@ -327,7 +345,7 @@ export async function pingProjectTarget(project: Project): Promise<{
     return {
       reachable: res.status < 500,
       latencyMs,
-      statusText: `HTTP ${res.status} ${res.statusText}`,
+      statusText: `HTTP ${res.status} ${res.statusText} (${probeUrl})`,
       checkedAt,
     };
   } catch (err) {
@@ -336,6 +354,196 @@ export async function pingProjectTarget(project: Project): Promise<{
       latencyMs: Math.max(1, Math.round(performance.now() - start)),
       statusText: err instanceof Error ? err.message : '连接超时或不可达',
       checkedAt,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Native adapter for 942740052/knowledge-base-agent (FastAPI + LangGraph SSE `/api/chat`).
+ * Handles optional JWT login via `/api/auth/login` and parses `event: token` / `event: final`.
+ */
+async function invokeKbaSseAdapter(
+  project: Project,
+  testCase: DatasetCase,
+): Promise<TargetInvocationResult> {
+  const timeoutMs = project.adapterConfig.timeoutMs ?? 30000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const start = performance.now();
+
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(project.adapterConfig.headers ?? {}),
+    };
+
+    // Resolve Bearer token from env or login endpoint if not already supplied
+    const envToken = project.adapterConfig.bearerTokenEnv
+      ? process.env[project.adapterConfig.bearerTokenEnv]
+      : undefined;
+    if (!headers.Authorization && envToken) {
+      headers.Authorization = envToken.startsWith('Bearer ') ? envToken : `Bearer ${envToken}`;
+    } else if (
+      !headers.Authorization &&
+      project.adapterConfig.authUrl &&
+      project.adapterConfig.authUsername
+    ) {
+      const password = project.adapterConfig.authPasswordEnv
+        ? process.env[project.adapterConfig.authPasswordEnv]
+        : undefined;
+      if (password) {
+        const loginRes = await fetch(project.adapterConfig.authUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: project.adapterConfig.authUsername,
+            password,
+          }),
+          signal: controller.signal,
+        });
+        if (!loginRes.ok) {
+          throw new Error(`知识库 Agent 登录失败 HTTP ${loginRes.status}`);
+        }
+        const loginJson = (await loginRes.json()) as { token?: string };
+        if (loginJson.token) {
+          headers.Authorization = `Bearer ${loginJson.token}`;
+        }
+      }
+    }
+
+    const question = String(testCase.input.question ?? testCase.input.query ?? '');
+    const res = await fetch(project.endpointUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        question,
+        ...(testCase.input.kb_ids ? { kb_ids: testCase.input.kb_ids } : {}),
+        ...(testCase.input.params ? { params: testCase.input.params } : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`知识库 Agent /api/chat 返回 HTTP ${res.status}`);
+    }
+
+    const rawText = await res.text();
+    const latencyMs = Math.max(1, Math.round(performance.now() - start));
+
+    // Parse SSE stream: event: token / event: stage / event: final
+    let currentEvent = '';
+    let tokenBuffer = '';
+    let finalPayload: Record<string, unknown> | null = null;
+
+    for (const rawLine of rawText.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.startsWith('event:')) {
+        currentEvent = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        const dataStr = line.slice(5).trim();
+        if (!dataStr) continue;
+        try {
+          const parsed = JSON.parse(dataStr) as Record<string, unknown>;
+          if (currentEvent === 'token' && typeof parsed.delta === 'string') {
+            tokenBuffer += parsed.delta;
+          } else if (currentEvent === 'final') {
+            finalPayload = parsed;
+          }
+        } catch {
+          // ignore non-JSON keepalive lines
+        }
+      }
+    }
+
+    const route = String(finalPayload?.route ?? 'unknown');
+    const answer = String(finalPayload?.answer ?? tokenBuffer ?? '');
+    const citations = Array.isArray(finalPayload?.citations) ? finalPayload.citations : [];
+    const score = typeof finalPayload?.score === 'number' ? finalPayload.score : null;
+
+    return {
+      output: {
+        answer,
+        route,
+        score,
+        citations,
+        citationCount: citations.length,
+      },
+      latencyMs,
+      tokenUsage: Math.max(0, Math.round(answer.length * 1.4)),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Native adapter for 942740052/enterprise-data-platform (`POST /api/v1/metrics/query`).
+ */
+async function invokeEdpMetricsAdapter(
+  project: Project,
+  testCase: DatasetCase,
+): Promise<TargetInvocationResult> {
+  const timeoutMs = project.adapterConfig.timeoutMs ?? 10000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const start = performance.now();
+
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(project.adapterConfig.headers ?? {}),
+    };
+    const envToken = project.adapterConfig.bearerTokenEnv
+      ? process.env[project.adapterConfig.bearerTokenEnv]
+      : undefined;
+    if (!headers.Authorization && envToken) {
+      headers.Authorization = envToken.startsWith('Bearer ') ? envToken : `Bearer ${envToken}`;
+    }
+
+    const requestBody = {
+      workspaceId: testCase.input.workspaceId ?? project.adapterConfig.workspaceId ?? 'retail',
+      datasetId: testCase.input.datasetId ?? project.adapterConfig.datasetId ?? 'retail_day',
+      metrics: testCase.input.metrics ?? ['paid_amount@1'],
+      dateRange: testCase.input.dateRange ?? { from: '2026-11-01', to: '2026-11-02' },
+      groupBy: ['biz_date'],
+      ...(testCase.input.filters ? { filters: testCase.input.filters } : {}),
+    };
+
+    const res = await fetch(project.endpointUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(requestBody),
+      signal: controller.signal,
+    });
+
+    const latencyMs = Math.max(1, Math.round(performance.now() - start));
+    if (!res.ok) {
+      throw new Error(`企业数据中台 /api/v1/metrics/query 返回 HTTP ${res.status}`);
+    }
+
+    const body = (await res.json()) as {
+      releaseId?: number | null;
+      metricVersions?: string[];
+      dataAsOf?: string | null;
+      coverage?: { status?: string; staleReason?: string | null; missingDates?: string[] };
+      totals?: Record<string, unknown> | null;
+      rows?: unknown[];
+    };
+
+    return {
+      output: {
+        releaseId: body.releaseId ?? null,
+        coverageStatus: body.coverage?.status ?? 'UNKNOWN',
+        staleReason: body.coverage?.staleReason ?? null,
+        dataAsOf: body.dataAsOf ?? null,
+        rowsCount: Array.isArray(body.rows) ? body.rows.length : 0,
+        ...(body.totals ?? {}),
+        totals: body.totals ?? null,
+      },
+      latencyMs,
+      tokenUsage: 0,
     };
   } finally {
     clearTimeout(timer);

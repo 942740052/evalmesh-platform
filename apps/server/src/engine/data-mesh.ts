@@ -103,7 +103,48 @@ export async function syncDatasetFromDataSource(
 
   let incomingCases: SyncCandidateCase[] = [];
 
-  if (source.connectorType === 'http-pull' && source.endpointUrl.startsWith('http')) {
+  if (source.connectorType === 'edp-api-pull' && source.endpointUrl.startsWith('http')) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const edpToken = process.env.EDP_BEARER_TOKEN;
+      const res = await fetch(source.endpointUrl, {
+        headers: edpToken
+          ? { Authorization: edpToken.startsWith('Bearer ') ? edpToken : `Bearer ${edpToken}` }
+          : {},
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`企业数据中台 (EDP) 接口响应异常: HTTP ${res.status}`);
+      }
+      const datasetsPayload = (await res.json()) as Array<{
+        id: string;
+        name: string;
+        metrics?: Array<{ id: string; name: string }>;
+        defaultRange?: { from: string; to: string } | null;
+      }>;
+      if (Array.isArray(datasetsPayload)) {
+        incomingCases = datasetsPayload.map((dsItem, idx) => ({
+          externalId: `EDP-DS-${dsItem.id}-${idx + 1}`,
+          input: {
+            workspaceId: source.domain || 'retail',
+            datasetId: dsItem.id,
+            metrics: (dsItem.metrics ?? []).slice(0, 3).map((m) => m.id),
+            dateRange: dsItem.defaultRange ?? { from: '2026-11-01', to: '2026-11-02' },
+          },
+          expected: {
+            coverageStatus: 'READY',
+            requiredFields: ['releaseId', 'coverageStatus', 'totals'],
+          },
+          context: `同步自 enterprise-data-platform 指标数据集：${dsItem.name} (${dsItem.id})`,
+          tags: ['EDP实时同步', dsItem.id],
+          difficulty: 'medium',
+        }));
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } else if (source.connectorType === 'http-pull' && source.endpointUrl.startsWith('http')) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {

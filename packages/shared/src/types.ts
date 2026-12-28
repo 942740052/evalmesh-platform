@@ -30,6 +30,12 @@ export interface AdapterConfig {
   timeoutMs?: number;
   responseTextPath?: string;
   modelName?: string;
+  authUrl?: string;
+  authUsername?: string;
+  authPasswordEnv?: string;
+  bearerTokenEnv?: string;
+  workspaceId?: string;
+  datasetId?: string;
 }
 
 export interface Project {
@@ -61,7 +67,7 @@ export interface DataSource {
   code: string;
   name: string;
   platformName: string;
-  connectorType: 'mock-dataplatform' | 'http-pull';
+  connectorType: 'mock-dataplatform' | 'http-pull' | 'edp-api-pull';
   endpointUrl: string;
   sourceTable: string;
   domain: string;

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
   ERROR_CODES,
@@ -31,10 +32,12 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
   }
 
   /**
-   * Batch export endpoint for Data Middle Platform offline ETL / DolphinScheduler / DataX pulling.
+   * Batch export endpoint for Data Middle Platform offline ETL / DolphinScheduler / DataX / EDP S3 Manifest pulling.
+   * Supports `?format=json` (default), `?format=edp-csv`, and `?format=edp-manifest` (SHA-256 + partition metadata).
    */
   router.get('/metrics/export', (req, res) => {
     const since = typeof req.query.since === 'string' ? req.query.since : '1970-01-01T00:00:00.000Z';
+    const format = typeof req.query.format === 'string' ? req.query.format : 'json';
     const rows = db.sqlite
       .prepare(
         `SELECT payload_json, ingested_at FROM mock_dataplatform_warehouse
@@ -46,6 +49,54 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
     const records = rows.map((r) =>
       safeJsonParse<DataPlatformWideEvent>(r.payload_json, {} as DataPlatformWideEvent),
     );
+
+    if (format === 'edp-csv' || format === 'edp-manifest') {
+      const header =
+        'biz_date,event_id,project_code,target_version,dataset_code,lineage_snapshot_id,overall_score,pass_rate,p95_latency_ms,gate_verdict';
+      const csvLines = records.map((ev) => {
+        const bizDate = (ev.occurredAt ?? nowIso()).slice(0, 10);
+        return [
+          bizDate,
+          ev.eventId ?? '',
+          ev.project?.projectCode ?? '',
+          ev.project?.targetVersion ?? '',
+          ev.lineage?.datasetCode ?? '',
+          ev.lineage?.lineageSnapshotId ?? '',
+          ev.evaluation?.overallScore ?? 0,
+          ev.evaluation?.passRate ?? 0,
+          ev.evaluation?.p95LatencyMs ?? 0,
+          ev.evaluation?.gateVerdict ?? '',
+        ].join(',');
+      });
+      const csvContent = [header, ...csvLines].join('\n') + '\n';
+
+      if (format === 'edp-csv') {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="evalmesh_metrics_partition.csv"');
+        res.send(csvContent);
+        return;
+      }
+
+      const sha256 = crypto.createHash('sha256').update(csvContent, 'utf8').digest('hex');
+      const today = nowIso().slice(0, 10);
+      sendSuccess(req, res, {
+        schema_version: 1,
+        dataset_id: 'evalmesh_run_metrics',
+        coverage: { from: today, to: today },
+        data_as_of: nowIso(),
+        partitions: [
+          {
+            biz_date: today,
+            key: `evalmesh/metrics/${today}.csv`,
+            sha256,
+            rows: records.length,
+          },
+        ],
+        csvDownloadUrl: `/api/v1/open/metrics/export?since=${encodeURIComponent(since)}&format=edp-csv`,
+      });
+      return;
+    }
+
     sendSuccess(req, res, {
       schemaVersion: '1.0',
       tableHint: 'dws_evalmesh_run_metrics_di',

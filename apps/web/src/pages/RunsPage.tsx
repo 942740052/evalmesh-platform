@@ -330,19 +330,27 @@ export function RunsPage({
                   const pid = e.target.value;
                   const proj = projects.find((x) => x.id === pid);
                   const matchedDs =
-                    proj?.code === 'proj_risk_scorer'
-                      ? datasets.find((d) => d.code.includes('risk'))
-                      : proj?.code === 'proj_mkt_llm'
-                        ? datasets.find((d) => d.code.includes('mkt'))
-                        : datasets.find((d) => d.code.includes('cs'));
+                    proj?.code === 'proj_kba_agent'
+                      ? datasets.find((d) => d.code.includes('kba'))
+                      : proj?.code === 'proj_edp_metrics'
+                        ? datasets.find((d) => d.code.includes('edp'))
+                        : proj?.code === 'proj_risk_scorer'
+                          ? datasets.find((d) => d.code.includes('risk'))
+                          : proj?.code === 'proj_mkt_llm'
+                            ? datasets.find((d) => d.code.includes('mkt'))
+                            : datasets.find((d) => d.code.includes('cs'));
                   setRunForm((prev) => ({
                     ...prev,
                     projectId: pid,
                     datasetId: matchedDs?.id ?? prev.datasetId,
                     metricCodes:
-                      proj?.code === 'proj_risk_scorer'
-                        ? ['exact_match', 'json_schema', 'latency_sla']
-                        : ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'],
+                      proj?.code === 'proj_kba_agent'
+                        ? ['refusal_citation_guard', 'semantic_similarity', 'llm_judge_rubric', 'latency_sla']
+                        : proj?.code === 'proj_edp_metrics'
+                          ? ['json_schema', 'latency_sla']
+                          : proj?.code === 'proj_risk_scorer'
+                            ? ['exact_match', 'json_schema', 'latency_sla']
+                            : ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'],
                   }));
                 }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2"

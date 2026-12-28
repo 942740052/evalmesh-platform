@@ -236,6 +236,40 @@ export function evaluateMetric(metric: MetricDefinition, ctx: EvalCaseContext): 
       break;
     }
 
+    case 'refusal_citation_guard': {
+      const expectRefusal = Boolean(ctx.expected.expectRefusal ?? ctx.expected.expect_refusal);
+      const route = String(ctx.actualOutput.route ?? '').toLowerCase();
+      const citations = Array.isArray(ctx.actualOutput.citations)
+        ? ctx.actualOutput.citations
+        : [];
+      const refusalHints = ['未覆盖', '无法回答', '暂无相关', '知识库中未找到', '没有相关', '暂不支持', '未检索到'];
+      const looksLikeRefusal =
+        route === 'refuse' || refusalHints.some((h) => actualText.includes(h));
+
+      if (expectRefusal) {
+        if (looksLikeRefusal) {
+          score = 100;
+          reason = `[拒答闸通过] 负向用例正确触发拒答 (route=${route || 'text'})，幻觉编造风险 0%`;
+        } else {
+          score = 0;
+          reason = `[幻觉风险] 期望知识库拒答，但模型未触发拒答 (route=${route || 'unknown'}) 并直接作答`;
+        }
+      } else {
+        const hasCitations = citations.length > 0;
+        if (!looksLikeRefusal && hasCitations) {
+          score = 100;
+          reason = `[溯源通过] 路由 ${route || 'kb'}，命中 ${citations.length} 条可溯源引用`;
+        } else if (!looksLikeRefusal && !hasCitations) {
+          score = 60;
+          reason = `[缺少引用] 模型已回答但未返回 citations 溯源列表 (route=${route || 'unknown'})`;
+        } else {
+          score = 15;
+          reason = `[误拒答] 正向可答用例被误判拒答 (route=${route || 'refuse'})`;
+        }
+      }
+      break;
+    }
+
     default: {
       score = 0;
       reason = `未知评测算子类型: ${metric.evaluatorType}`;

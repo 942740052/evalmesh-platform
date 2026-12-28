@@ -6,6 +6,8 @@ export const ADAPTER_TYPES = [
   'http-json',
   'openai-compatible',
   'webhook-async',
+  'kba-sse',
+  'edp-metrics-api',
 ] as const;
 export type AdapterType = (typeof ADAPTER_TYPES)[number];
 
@@ -32,6 +34,7 @@ export const EVALUATOR_TYPES = [
   'latency_sla',
   'safety_guard',
   'llm_judge',
+  'refusal_citation_guard',
 ] as const;
 export type EvaluatorType = (typeof EVALUATOR_TYPES)[number];
 
@@ -92,6 +95,8 @@ export const ADAPTER_TYPE_LABELS: Record<AdapterType, string> = {
   'http-json': '标准 HTTP JSON 接口',
   'openai-compatible': 'OpenAI 兼容协议',
   'webhook-async': '异步 Webhook 回调',
+  'kba-sse': '知识库 Agent (KBA SSE 协议)',
+  'edp-metrics-api': '企业数据中台 (EDP 指标契约)',
 };
 
 export const METRIC_CATEGORY_LABELS: Record<MetricCategory, string> = {
