@@ -15,7 +15,8 @@
     "dev": "concurrently -k -n SERVER,WEB -c cyan,magenta \"npm run dev:server\" \"npm run dev:web\"",
     "typecheck": "npm run typecheck --workspace=@evalmesh/shared && npm run typecheck --workspace=@evalmesh/sdk && npm run typecheck --workspace=@evalmesh/server && npm run typecheck --workspace=@evalmesh/web",
     "test": "npm run test --workspace=@evalmesh/server && npm run test --workspace=@evalmesh/sdk",
-    "demo:mesh": "node scripts/e2e-mesh-demo.mjs"
+    "demo:mesh": "node scripts/e2e-mesh-demo.mjs",
+    "sync:kba": "node scripts/sync-kba-github-datasets.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

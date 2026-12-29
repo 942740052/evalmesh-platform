@@ -1,0 +1,23 @@
+services:
+  evalmesh:
+    build:
+      context: ../..
+      dockerfile: deploy/aliyun/Dockerfile.allinone
+    container_name: evalmesh-allinone
+    # 仅绑定本机回环，由宿主机 Nginx 统一终结 HTTPS (eval.zystop.cn)
+    ports:
+      - "127.0.0.1:4100:4100"
+    env_file:
+      - ../../.env
+    environment:
+      PORT: "4100"
+      SERVE_STATIC_WEB: "true"
+      EVALMESH_DB_PATH: "/app/data/evalmesh.db"
+      NODE_OPTIONS: "--max-old-space-size=256"
+    volumes:
+      - evalmesh_prod_data:/app/data
+    mem_limit: 320m
+    restart: unless-stopped
+
+volumes:
+  evalmesh_prod_data:

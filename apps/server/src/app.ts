@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -48,6 +51,23 @@ export function createApp(db: EvalMeshDB): Express {
   app.use('/api/v1/datamesh', createDataMeshRouter(db));
   app.use('/api/v1/governance', createGovernanceRouter(db));
   app.use('/api/v1/open', createOpenApiRouter(db));
+
+  // Optional single-process mode (ideal for 2C2G Aliyun deployment): serve compiled React SPA directly
+  if (process.env.SERVE_STATIC_WEB === 'true') {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const webDistDir =
+      process.env.WEB_DIST_DIR ?? path.resolve(__dirname, '../../../web/dist');
+    if (fs.existsSync(webDistDir)) {
+      app.use(express.static(webDistDir));
+      app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api/')) {
+          next();
+          return;
+        }
+        res.sendFile(path.join(webDistDir, 'index.html'));
+      });
+    }
+  }
 
   app.use((_req, _res, next) => {
     next(new AppError(404, ERROR_CODES.NOT_FOUND, '请求的接口路径不存在'));
