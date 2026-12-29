@@ -6,13 +6,15 @@ import {
   Gauge,
   GitCompareArrows,
   LayoutDashboard,
+  LogOut,
   PlayCircle,
   Share2,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { USER_ROLE_LABELS, type UserAccount } from '@evalmesh/shared';
-import { api } from './api/client';
+import { USER_ROLE_LABELS, type AuthSession, type UserAccount } from '@evalmesh/shared';
+import { api, getStoredAuthToken, setStoredAuthToken } from './api/client';
+import { LoginWall } from './components/LoginWall';
 import { OverviewPage } from './pages/OverviewPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { DatasetsPage } from './pages/DatasetsPage';
@@ -51,12 +53,48 @@ export function App() {
   const [navPayload, setNavPayload] = useState<Record<string, string> | undefined>(undefined);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [requireAuth, setRequireAuth] = useState(false);
+  const [seedDemo, setSeedDemo] = useState(true);
+  const [loggedOut, setLoggedOut] = useState(false);
 
   useEffect(() => {
-    void api
-      .getMe()
-      .then((res) => setCurrentUser(res.user))
-      .catch(() => setCurrentUser(null));
+    let active = true;
+    const initAuth = async () => {
+      try {
+        const status = await api.getAuthStatus();
+        if (!active) return;
+        setRequireAuth(status.requireAuth);
+        setSeedDemo(status.seedDemo);
+
+        if (status.requireAuth && !getStoredAuthToken()) {
+          setCurrentUser(null);
+          setLoggedOut(true);
+          return;
+        }
+        const me = await api.getMe();
+        if (!active) return;
+        setCurrentUser(me.user);
+        setLoggedOut(false);
+      } catch {
+        if (!active) return;
+        setCurrentUser(null);
+        setLoggedOut(true);
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    };
+    void initAuth();
+
+    const onUnauthorized = () => {
+      setCurrentUser(null);
+      setLoggedOut(true);
+    };
+    window.addEventListener('evalmesh:unauthorized', onUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener('evalmesh:unauthorized', onUnauthorized);
+    };
   }, []);
 
   const showToast = (msg: string, tone: 'success' | 'error' = 'success') => {
@@ -66,10 +104,35 @@ export function App() {
     }, 3600);
   };
 
+  const handleLogout = () => {
+    setStoredAuthToken(null);
+    setCurrentUser(null);
+    setLoggedOut(true);
+    showToast('已安全退出登录');
+  };
+
+  const handleLoginSuccess = (session: AuthSession) => {
+    setCurrentUser(session.user);
+    setLoggedOut(false);
+    showToast(`欢迎回来，${session.user.displayName} (${USER_ROLE_LABELS[session.user.role]})`);
+  };
+
   const handleNavigate = (tab: string, payload?: Record<string, string>) => {
     setActiveTab(tab as NavKey);
     setNavPayload(payload);
   };
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-xs text-slate-300">
+        正在初始化 EvalMesh-衡脉评测中台...
+      </div>
+    );
+  }
+
+  if (loggedOut || (requireAuth && !currentUser)) {
+    return <LoginWall seedDemo={seedDemo} onLoginSuccess={handleLoginSuccess} />;
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -81,7 +144,7 @@ export function App() {
           </div>
           <div>
             <div className="text-sm font-bold tracking-tight text-white">EvalMesh</div>
-            <div className="text-[11px] font-medium text-indigo-300">衡脉评测中台 v2.0</div>
+            <div className="text-[11px] font-medium text-indigo-300">衡脉评测中台 v2.1</div>
           </div>
         </div>
 
@@ -117,18 +180,29 @@ export function App() {
 
         <div className="border-t border-slate-800/80 p-3.5 space-y-2.5">
           {currentUser && (
-            <button
-              onClick={() => handleNavigate('security')}
-              className="w-full rounded-xl bg-slate-900/90 px-3 py-2 text-left ring-1 ring-slate-800 hover:ring-indigo-500/50 transition"
-            >
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="truncate font-semibold text-slate-100">{currentUser.displayName}</span>
-                <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                  {USER_ROLE_LABELS[currentUser.role]}
-                </span>
-              </div>
-              <div className="mt-0.5 text-[10px] text-slate-400">点击切换 RBAC 身份与审计</div>
-            </button>
+            <div className="rounded-xl bg-slate-900/90 px-3 py-2 ring-1 ring-slate-800">
+              <button
+                onClick={() => handleNavigate('security')}
+                className="w-full text-left hover:opacity-90 transition"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="truncate font-semibold text-slate-100">
+                    {currentUser.displayName}
+                  </span>
+                  <span className="shrink-0 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                    {USER_ROLE_LABELS[currentUser.role]}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">点击切换 RBAC 身份与审计</div>
+              </button>
+              <button
+                onClick={handleLogout}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800/80 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition"
+              >
+                <LogOut className="h-3 w-3" />
+                退出登录
+              </button>
+            </div>
           )}
           <div className="rounded-xl bg-slate-900/90 p-2.5 ring-1 ring-slate-800">
             <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-400">

@@ -142,6 +142,8 @@ export function ProjectsPage({
   };
 
   const openEditModal = (p: Project) => {
+    const rawAuth = p.adapterConfig.headers?.Authorization ?? '';
+    const isMasked = rawAuth.includes('••••');
     setEditProject(p);
     setEditForm({
       environment: p.environment,
@@ -149,7 +151,7 @@ export function ProjectsPage({
       endpointUrl: p.endpointUrl,
       authUrl: p.adapterConfig.authUrl ?? '',
       authUsername: p.adapterConfig.authUsername ?? '',
-      authHeader: p.adapterConfig.headers?.Authorization ?? '',
+      authHeader: isMasked ? '' : rawAuth,
     });
   };
 
@@ -162,8 +164,6 @@ export function ProjectsPage({
         nextHeaders.Authorization = editForm.authHeader.trim().startsWith('Bearer ')
           ? editForm.authHeader.trim()
           : `Bearer ${editForm.authHeader.trim()}`;
-      } else {
-        delete nextHeaders.Authorization;
       }
 
       let nextAuthUrl = editForm.authUrl.trim();
@@ -590,14 +590,25 @@ export function ProjectsPage({
             )}
 
             <div>
-              <label className="mb-1 block font-medium text-slate-700">
-                Authorization Bearer Token（可选，留空则读取 .env 环境变量）
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="font-medium text-slate-700">
+                  Authorization Bearer Token（可选，留空保持原配置或读取 .env）
+                </label>
+                {editProject.adapterConfig.headers?.Authorization?.includes('••••') && (
+                  <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    AES-256-GCM 已加密保存
+                  </span>
+                )}
+              </div>
               <input
                 type="password"
                 value={editForm.authHeader}
                 onChange={(e) => setEditForm({ ...editForm, authHeader: e.target.value })}
-                placeholder="可直接粘贴 Bearer JWT Token，或留空使用 .env 中的 KBA_BEARER_TOKEN / EDP_BEARER_TOKEN"
+                placeholder={
+                  editProject.adapterConfig.headers?.Authorization?.includes('••••')
+                    ? '已使用 AES-256-GCM 加密存储（留空保持不变，输入新 Token 则覆盖）'
+                    : '可直接粘贴 Bearer JWT Token，或留空使用 .env 中的 KBA_BEARER_TOKEN / EDP_BEARER_TOKEN'
+                }
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>

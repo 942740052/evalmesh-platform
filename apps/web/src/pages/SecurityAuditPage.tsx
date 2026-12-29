@@ -46,12 +46,18 @@ export function SecurityAuditPage({
     version: string;
     dbDriver: string;
     requireAuth: boolean;
+    seedDemo: boolean;
+    evalConcurrency: number;
+    schedulerEnabled: boolean;
+    secretEncryption: string;
     llmJudgeMode: string;
     llmJudgeModel: string;
     nodeVersion: string;
   } | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const [uForm, setUForm] = useState({
     username: '',
     displayName: '',
@@ -110,6 +116,19 @@ export function SecurityAuditPage({
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.changePassword(pwdForm.currentPassword, pwdForm.newPassword);
+      onToast('登录密码已安全更新');
+      setPwdOpen(false);
+      setPwdForm({ currentPassword: '', newPassword: '' });
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '修改密码失败', 'error');
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -123,6 +142,13 @@ export function SecurityAuditPage({
             >
               <RefreshCw className="h-3.5 w-3.5" />
               刷新
+            </button>
+            <button
+              onClick={() => setPwdOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              修改密码
             </button>
             <button
               onClick={() => setCreateOpen(true)}
@@ -319,6 +345,10 @@ export function SecurityAuditPage({
                 {[
                   ['平台版本', `EvalMesh v${runtime.version}`],
                   ['持久化引擎', `${runtime.dbDriver}（已提供 PostgreSQL 生产 DDL 迁移）`],
+                  ['凭证加密存储', runtime.secretEncryption],
+                  ['评测有界并发度', `${runtime.evalConcurrency} worker(s)`],
+                  ['后台自动巡检', runtime.schedulerEnabled ? '已启用 (EVALMESH_ENABLE_SCHEDULER=true)' : '按需触发（防刷额度默认关闭）'],
+                  ['演示数据初始化', runtime.seedDemo ? '开启 (EVALMESH_SEED_DEMO=true)' : '纯净生产模式 (EVALMESH_SEED_DEMO=false)'],
                   ['裁判大模型模式', runtime.llmJudgeMode === 'EXTERNAL_LLM' ? '已直连外部裁判大模型' : '本地多维 Rubric 智能仿真裁判'],
                   ['默认裁判模型', runtime.llmJudgeModel],
                   ['强制登录校验', runtime.requireAuth ? '已开启 (EVALMESH_REQUIRE_AUTH=true)' : '本地演示模式（支持无缝切换角色）'],
@@ -342,18 +372,21 @@ export function SecurityAuditPage({
               生产环境接入真实大模型裁判 & PostgreSQL 配置参考 (.env)
             </div>
             <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 pb-5 font-mono text-[11px] leading-relaxed text-emerald-200">
-{`# 1. 开启强认证模式与自定义签名密钥
+{`# 1. 开启强认证、纯净生产库与 AES-256-GCM 独立加密密钥
 EVALMESH_REQUIRE_AUTH=true
+EVALMESH_SEED_DEMO=false
 EVALMESH_JWT_SECRET=replace-with-your-32byte-secret
+EVALMESH_SECRET_KEY=replace-with-another-32byte-secret
+EVALMESH_ADMIN_PASSWORD=your-strong-admin-password
 
-# 2. 直连外部裁判大模型（支持 OpenAI / DeepSeek / 通义千问兼容接口）
+# 2. 评测并发度与后台定时巡检开关
+EVALMESH_CONCURRENCY=4
+EVALMESH_ENABLE_SCHEDULER=false
+
+# 3. 直连外部裁判大模型（支持 OpenAI / DeepSeek / 通义千问兼容接口）
 EVALMESH_JUDGE_BASE_URL=https://api.deepseek.com/v1/chat/completions
 EVALMESH_JUDGE_API_KEY=sk-xxxxxxxxxxxxxxxxxxxx
-EVALMESH_JUDGE_MODEL=deepseek-chat
-
-# 3. 生产 PostgreSQL 数据库（配合 deploy/migrations/001_init_postgres.sql）
-EVALMESH_DB_DRIVER=postgres
-DATABASE_URL=postgres://evalmesh:secret@pg-host:5432/evalmesh`}
+EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </pre>
           </div>
         </div>
@@ -437,6 +470,53 @@ DATABASE_URL=postgres://evalmesh:secret@pg-host:5432/evalmesh`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               确认创建
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Change Password Modal */}
+      <Modal
+        open={pwdOpen}
+        onClose={() => setPwdOpen(false)}
+        title={`修改登录密码 · ${currentUser?.displayName ?? ''}`}
+        subtitle="新密码将使用 scrypt 加盐哈希存储，并写入全链路操作审计日志"
+      >
+        <form onSubmit={handleChangePassword} className="space-y-3.5 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">当前原密码 *</label>
+            <input
+              required
+              type="password"
+              value={pwdForm.currentPassword}
+              onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">新密码（至少 6 位）*</label>
+            <input
+              required
+              minLength={6}
+              type="password"
+              value={pwdForm.newPassword}
+              onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPwdOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              确认修改
             </button>
           </div>
         </form>

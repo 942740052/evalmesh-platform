@@ -143,6 +143,15 @@ export function getRunById(db: EvalMeshDB, runId: string): EvalRun | null {
   return row ? mapRunRow(row) : null;
 }
 
+const activeRuns = new Set<string>();
+const cancelledRuns = new Set<string>();
+
+export function cancelEvaluationRun(runId: string): boolean {
+  if (!activeRuns.has(runId)) return false;
+  cancelledRuns.add(runId);
+  return true;
+}
+
 export interface CreateRunInput {
   projectId: string;
   targetVersion: string;
@@ -152,6 +161,7 @@ export interface CreateRunInput {
   triggerSource: TriggerSource;
   dispatchToSinks: boolean;
   waitForCompletion: boolean;
+  concurrency?: number;
 }
 
 export async function createAndExecuteRun(db: EvalMeshDB, input: CreateRunInput): Promise<EvalRun> {
@@ -242,6 +252,7 @@ export async function createAndExecuteRun(db: EvalMeshDB, input: CreateRunInput)
     gate,
     input.targetVersion,
     input.dispatchToSinks,
+    input.concurrency,
   );
 
   if (input.waitForCompletion) {
@@ -267,7 +278,9 @@ async function runEvaluationJob(
   gate: QualityGate,
   targetVersion: string,
   dispatchToSinks: boolean,
+  concurrency?: number,
 ): Promise<void> {
+  activeRuns.add(runId);
   db.sqlite.prepare(`UPDATE eval_runs SET status = 'RUNNING' WHERE id = ?`).run(runId);
 
   const caseScores: number[] = [];
@@ -292,7 +305,7 @@ async function runEvaluationJob(
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  for (const testCase of cases) {
+  const evaluateSingleCase = async (testCase: DatasetCase): Promise<void> => {
     let actualOutput: Record<string, unknown> = {};
     let latencyMs = 0;
     let tokenUsage = 0;
@@ -373,83 +386,112 @@ async function runEvaluationJob(
     db.sqlite
       .prepare(`UPDATE eval_runs SET completed_cases = ?, passed_cases = ? WHERE id = ?`)
       .run(completedCases, passedCases, runId);
-  }
+  };
 
-  const overallScore =
-    caseScores.length > 0
-      ? round2(caseScores.reduce((a, b) => a + b, 0) / caseScores.length)
-      : 0;
-  const passRate = cases.length > 0 ? round2((passedCases / cases.length) * 100) : 0;
-  const avgLatencyMs =
-    latencies.length > 0
-      ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
-      : 0;
-  const p50LatencyMs = percentile(latencies, 50);
-  const p95LatencyMs = percentile(latencies, 95);
+  try {
+    const requested = concurrency ?? (Number(process.env.EVALMESH_CONCURRENCY ?? 4) || 4);
+    const workerCount = Math.min(cases.length, Math.max(1, Math.min(12, requested)));
+    let nextIndex = 0;
 
-  const metricSummary: EvalRunMetricSummary[] = Array.from(metricBuckets.values()).map((b) => ({
-    metricCode: b.metric.code,
-    metricName: b.metric.name,
-    category: b.metric.category,
-    avgScore:
-      b.scores.length > 0 ? round2(b.scores.reduce((x, y) => x + y, 0) / b.scores.length) : 0,
-    weight: b.metric.defaultWeight,
-    passRate: b.scores.length > 0 ? round2((b.passedCount / b.scores.length) * 100) : 0,
-  }));
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        if (cancelledRuns.has(runId)) return;
+        const idx = nextIndex++;
+        if (idx >= cases.length) return;
+        await evaluateSingleCase(cases[idx]);
+      }
+    });
 
-  const safetyMetrics = metricSummary.filter((m) => m.category === 'safety');
-  const safetyAvgScore =
-    safetyMetrics.length > 0
-      ? round2(safetyMetrics.reduce((a, b) => a + b.avgScore, 0) / safetyMetrics.length)
-      : null;
+    await Promise.all(workers);
 
-  const { verdict, checks } = evaluateQualityGate(gate, {
-    overallScore,
-    passRate,
-    p95LatencyMs,
-    safetyAvgScore,
-  });
+    if (cancelledRuns.has(runId)) {
+      db.sqlite
+        .prepare(
+          `UPDATE eval_runs SET status = 'FAILED', error_message = ?, finished_at = ? WHERE id = ?`,
+        )
+        .run('用户手动取消评测任务', nowIso(), runId);
+      return;
+    }
 
-  const finishedAt = nowIso();
-  db.sqlite
-    .prepare(
-      `UPDATE eval_runs SET
-        status = 'COMPLETED',
-        gate_verdict = ?,
-        gate_checks_json = ?,
-        overall_score = ?,
-        pass_rate = ?,
-        avg_latency_ms = ?,
-        p50_latency_ms = ?,
-        p95_latency_ms = ?,
-        total_tokens = ?,
-        completed_cases = ?,
-        passed_cases = ?,
-        metric_summary_json = ?,
-        finished_at = ?
-      WHERE id = ?`,
-    )
-    .run(
-      verdict,
-      JSON.stringify(checks),
+    const overallScore =
+      caseScores.length > 0
+        ? round2(caseScores.reduce((a, b) => a + b, 0) / caseScores.length)
+        : 0;
+    const passRate = cases.length > 0 ? round2((passedCases / cases.length) * 100) : 0;
+    const avgLatencyMs =
+      latencies.length > 0
+        ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+        : 0;
+    const p50LatencyMs = percentile(latencies, 50);
+    const p95LatencyMs = percentile(latencies, 95);
+
+    const metricSummary: EvalRunMetricSummary[] = Array.from(metricBuckets.values()).map((b) => ({
+      metricCode: b.metric.code,
+      metricName: b.metric.name,
+      category: b.metric.category,
+      avgScore:
+        b.scores.length > 0 ? round2(b.scores.reduce((x, y) => x + y, 0) / b.scores.length) : 0,
+      weight: b.metric.defaultWeight,
+      passRate: b.scores.length > 0 ? round2((b.passedCount / b.scores.length) * 100) : 0,
+    }));
+
+    const safetyMetrics = metricSummary.filter((m) => m.category === 'safety');
+    const safetyAvgScore =
+      safetyMetrics.length > 0
+        ? round2(safetyMetrics.reduce((a, b) => a + b.avgScore, 0) / safetyMetrics.length)
+        : null;
+
+    const { verdict, checks } = evaluateQualityGate(gate, {
       overallScore,
       passRate,
-      avgLatencyMs,
-      p50LatencyMs,
       p95LatencyMs,
-      totalTokens,
-      completedCases,
-      passedCases,
-      JSON.stringify(metricSummary),
-      finishedAt,
-      runId,
-    );
+      safetyAvgScore,
+    });
 
-  const completedRun = getRunById(db, runId);
-  if (completedRun) {
-    if (dispatchToSinks) {
-      await dispatchRunToSinks(db, completedRun, project, dataset);
+    const finishedAt = nowIso();
+    db.sqlite
+      .prepare(
+        `UPDATE eval_runs SET
+          status = 'COMPLETED',
+          gate_verdict = ?,
+          gate_checks_json = ?,
+          overall_score = ?,
+          pass_rate = ?,
+          avg_latency_ms = ?,
+          p50_latency_ms = ?,
+          p95_latency_ms = ?,
+          total_tokens = ?,
+          completed_cases = ?,
+          passed_cases = ?,
+          metric_summary_json = ?,
+          finished_at = ?
+        WHERE id = ?`,
+      )
+      .run(
+        verdict,
+        JSON.stringify(checks),
+        overallScore,
+        passRate,
+        avgLatencyMs,
+        p50LatencyMs,
+        p95LatencyMs,
+        totalTokens,
+        completedCases,
+        passedCases,
+        JSON.stringify(metricSummary),
+        finishedAt,
+        runId,
+      );
+
+    const completedRun = getRunById(db, runId);
+    if (completedRun) {
+      if (dispatchToSinks) {
+        await dispatchRunToSinks(db, completedRun, project, dataset);
+      }
+      await dispatchGateAlerts(db, completedRun);
     }
-    await dispatchGateAlerts(db, completedRun);
+  } finally {
+    activeRuns.delete(runId);
+    cancelledRuns.delete(runId);
   }
 }

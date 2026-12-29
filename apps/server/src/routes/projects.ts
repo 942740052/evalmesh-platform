@@ -10,6 +10,7 @@ import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import { requireRole } from '../middleware/auth.js';
 import { pingProjectTarget } from '../engine/adapters.js';
 import { mapProjectRow } from '../engine/runner.js';
+import { encryptAdapterConfig, sanitizeProjectForApi } from '../utils/crypto.js';
 import { genApiKey, genId, nowIso } from '../utils/id.js';
 
 export function createProjectsRouter(db: EvalMeshDB): Router {
@@ -47,7 +48,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
         )
         .get(p.id) as Record<string, unknown> | undefined;
 
-      return {
+      return sanitizeProjectForApi({
         ...p,
         stats: {
           runCount: Number(stat.run_count),
@@ -55,7 +56,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
           latestVerdict: latest ? (latest.gate_verdict as GateVerdict) : null,
           latestRunAt: latest ? String(latest.created_at) : null,
         },
-      };
+      });
     });
 
     sendSuccess(req, res, projects);
@@ -69,7 +70,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '项目不存在'));
       return;
     }
-    sendSuccess(req, res, mapProjectRow(row));
+    sendSuccess(req, res, sanitizeProjectForApi(mapProjectRow(row)));
   });
 
   router.post('/', validateBody(createProjectSchema), (req, res, next) => {
@@ -103,7 +104,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
         body.environment,
         body.adapterType,
         body.endpointUrl,
-        JSON.stringify(body.adapterConfig),
+        JSON.stringify(encryptAdapterConfig(body.adapterConfig)),
         apiKey,
         body.baselineVersion,
         now,
@@ -114,7 +115,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
       string,
       unknown
     >;
-    sendSuccess(req, res, mapProjectRow(created), 201);
+    sendSuccess(req, res, sanitizeProjectForApi(mapProjectRow(created)), 201);
   });
 
   router.patch('/:id', validateBody(updateProjectSchema), (req, res, next) => {
@@ -146,7 +147,9 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
         body.environment ?? current.environment,
         body.adapterType ?? current.adapterType,
         body.endpointUrl ?? current.endpointUrl,
-        JSON.stringify(body.adapterConfig ?? current.adapterConfig),
+        JSON.stringify(
+          encryptAdapterConfig(body.adapterConfig ?? current.adapterConfig, current.adapterConfig),
+        ),
         body.baselineVersion ?? current.baselineVersion,
         body.status ?? current.status,
         now,
@@ -156,7 +159,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
     const updated = db.sqlite
       .prepare(`SELECT * FROM projects WHERE id = ?`)
       .get(current.id) as Record<string, unknown>;
-    sendSuccess(req, res, mapProjectRow(updated));
+    sendSuccess(req, res, sanitizeProjectForApi(mapProjectRow(updated)));
   });
 
   router.post('/:id/rotate-key', requireRole('admin'), (req, res, next) => {

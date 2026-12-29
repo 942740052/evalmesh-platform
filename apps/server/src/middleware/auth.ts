@@ -122,8 +122,13 @@ export function authContextMiddleware(db: EvalMeshDB) {
       return;
     }
 
-    // Open API uses X-EvalMesh-Key; auth routes are public
-    if (req.path.startsWith('/api/v1/open') || req.path.startsWith('/api/v1/auth') || req.path === '/api/v1/health') {
+    // Open API uses X-EvalMesh-Key; only login/status/health are public auth routes
+    if (
+      req.path.startsWith('/api/v1/open') ||
+      req.path === '/api/v1/health' ||
+      req.path === '/api/v1/auth/login' ||
+      req.path === '/api/v1/auth/status'
+    ) {
       next();
       return;
     }

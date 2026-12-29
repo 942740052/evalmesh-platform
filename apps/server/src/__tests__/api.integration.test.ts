@@ -289,4 +289,134 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
       mockServer.close();
     }
   });
+
+  it('supports clean production mode (EVALMESH_SEED_DEMO=false) without demo artifacts', async () => {
+    const prevSeed = process.env.EVALMESH_SEED_DEMO;
+    process.env.EVALMESH_SEED_DEMO = 'false';
+    const cleanDb = new EvalMeshDB(':memory:');
+    try {
+      await seedDatabaseIfEmpty(cleanDb);
+      const projCnt = (cleanDb.sqlite.prepare('SELECT COUNT(*) AS c FROM projects').get() as { c: number }).c;
+      const dsCnt = (cleanDb.sqlite.prepare('SELECT COUNT(*) AS c FROM datasets').get() as { c: number }).c;
+      const runCnt = (cleanDb.sqlite.prepare('SELECT COUNT(*) AS c FROM eval_runs').get() as { c: number }).c;
+      const metCnt = (cleanDb.sqlite.prepare('SELECT COUNT(*) AS c FROM metrics').get() as { c: number }).c;
+      const gateCnt = (cleanDb.sqlite.prepare('SELECT COUNT(*) AS c FROM quality_gates').get() as { c: number }).c;
+      const users = cleanDb.sqlite.prepare('SELECT username FROM users').all() as Array<{ username: string }>;
+
+      expect(projCnt).toBe(0);
+      expect(dsCnt).toBe(0);
+      expect(runCnt).toBe(0);
+      expect(metCnt).toBe(9);
+      expect(gateCnt).toBe(4);
+      expect(users.map((u) => u.username)).toEqual(['admin']);
+    } finally {
+      cleanDb.close();
+      if (prevSeed === undefined) delete process.env.EVALMESH_SEED_DEMO;
+      else process.env.EVALMESH_SEED_DEMO = prevSeed;
+    }
+  });
+
+  it('enforces strict auth allowlist when EVALMESH_REQUIRE_AUTH=true and allows password change', async () => {
+    const prevReq = process.env.EVALMESH_REQUIRE_AUTH;
+    process.env.EVALMESH_REQUIRE_AUTH = 'true';
+    try {
+      const statusRes = await request(app).get('/api/v1/auth/status');
+      expect(statusRes.status).toBe(200);
+      expect(statusRes.body.data.requireAuth).toBe(true);
+
+      // Unauthenticated requests to protected endpoints must return 401
+      expect((await request(app).get('/api/v1/projects')).status).toBe(401);
+      expect((await request(app).get('/api/v1/auth/users')).status).toBe(401);
+      expect((await request(app).get('/api/v1/auth/audit-logs')).status).toBe(401);
+      expect((await request(app).get('/api/v1/auth/me')).status).toBe(401);
+
+      // Login with admin, access protected route, change password, then restore it
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ username: 'admin', password: 'EvalMesh@2026' });
+      expect(loginRes.status).toBe(200);
+      const token = loginRes.body.data.token as string;
+
+      expect(
+        (await request(app).get('/api/v1/projects').set('Authorization', `Bearer ${token}`)).status,
+      ).toBe(200);
+
+      const changeRes = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: 'EvalMesh@2026', newPassword: 'NewStrongPassword@99' });
+      expect(changeRes.status).toBe(200);
+      expect(changeRes.body.data.updated).toBe(true);
+
+      // Restore original password for any subsequent tests
+      const restoreRes = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: 'NewStrongPassword@99', newPassword: 'EvalMesh@2026' });
+      expect(restoreRes.status).toBe(200);
+    } finally {
+      if (prevReq === undefined) delete process.env.EVALMESH_REQUIRE_AUTH;
+      else process.env.EVALMESH_REQUIRE_AUTH = prevReq;
+    }
+  });
+
+  it('encrypts sensitive adapter headers at rest and preserves masked values on PATCH', async () => {
+    const patchRes = await request(app)
+      .patch('/api/v1/projects/proj_kba_agent')
+      .send({
+        adapterConfig: {
+          timeoutMs: 30000,
+          headers: { Authorization: 'Bearer top-secret-jwt-token' },
+        },
+      });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.adapterConfig.headers.Authorization).toBe('Bearer ••••••••');
+
+    // Verify DB stores AES-256-GCM ciphertext, not plaintext
+    const rawRow = db.sqlite
+      .prepare(`SELECT adapter_config_json FROM projects WHERE id = 'proj_kba_agent'`)
+      .get() as { adapter_config_json: string };
+    expect(rawRow.adapter_config_json).toContain('enc:v1:');
+    expect(rawRow.adapter_config_json).not.toContain('top-secret-jwt-token');
+    const savedCipher = (JSON.parse(rawRow.adapter_config_json) as { headers: { Authorization: string } })
+      .headers.Authorization;
+
+    // PATCH again submitting masked placeholder -> ciphertext must be preserved identically
+    const secondPatch = await request(app)
+      .patch('/api/v1/projects/proj_kba_agent')
+      .send({
+        environment: 'aliyun-prod-v2',
+        adapterConfig: {
+          timeoutMs: 45000,
+          headers: { Authorization: 'Bearer ••••••••' },
+        },
+      });
+    expect(secondPatch.status).toBe(200);
+    const afterRow = db.sqlite
+      .prepare(`SELECT adapter_config_json FROM projects WHERE id = 'proj_kba_agent'`)
+      .get() as { adapter_config_json: string };
+    const afterCipher = (JSON.parse(afterRow.adapter_config_json) as { headers: { Authorization: string } })
+      .headers.Authorization;
+    expect(afterCipher).toBe(savedCipher);
+  });
+
+  it('executes concurrent evaluation runs with bounded worker pool and records all cases', async () => {
+    const runRes = await request(app).post('/api/v1/runs').send({
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0-rc1',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'],
+      concurrency: 4,
+      dispatchToSinks: false,
+      waitForCompletion: true,
+    });
+    expect(runRes.status).toBe(201);
+    expect(runRes.body.data.status).toBe('COMPLETED');
+    expect(runRes.body.data.completedCases).toBe(runRes.body.data.totalCases);
+    expect(runRes.body.data.gateVerdict).toBe('PASS');
+
+    const detailRes = await request(app).get(`/api/v1/runs/${runRes.body.data.id}`);
+    expect(detailRes.status).toBe(200);
+    expect((detailRes.body.data.results as unknown[]).length).toBe(runRes.body.data.totalCases);
+  });
 });

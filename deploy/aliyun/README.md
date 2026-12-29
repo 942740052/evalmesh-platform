@@ -19,6 +19,12 @@
 curl -fsSL https://raw.githubusercontent.com/942740052/evalmesh-platform/main/deploy/aliyun/deploy-aliyun.sh | bash
 ```
 
+> **生产安全加固（强烈推荐）**：编辑 `/opt/evalmesh/.env` 设置强认证与加密密钥后重启容器 `docker compose -f deploy/aliyun/docker-compose.aliyun.yml up -d`：
+> - `EVALMESH_REQUIRE_AUTH=true`（启用全站登录墙）
+> - `EVALMESH_SEED_DEMO=false`（纯净生产模式，仅创建 `admin` 账号）
+> - `EVALMESH_ADMIN_PASSWORD=<你的强密码>`、`EVALMESH_JWT_SECRET=<随机密钥>`、`EVALMESH_SECRET_KEY=<独立加密密钥>`
+> - `EVALMESH_CONCURRENCY=4`（评测有界并发数）、`EVALMESH_ENABLE_SCHEDULER=false`（按需开启后台自动巡检）
+
 ### 3. 配置宿主机 Nginx 与免费 HTTPS 证书
 ```bash
 sudo cp /opt/evalmesh/deploy/aliyun/eval.zystop.cn.conf /etc/nginx/sites-available/eval.zystop.cn

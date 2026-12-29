@@ -4,8 +4,13 @@ import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import { compareEvalRuns } from '../engine/comparator.js';
 import { renderRunMarkdownReport } from '../engine/governance.js';
-import { createAndExecuteRun, getRunById, mapRunRow } from '../engine/runner.js';
-import { safeJsonParse } from '../utils/id.js';
+import {
+  cancelEvaluationRun,
+  createAndExecuteRun,
+  getRunById,
+  mapRunRow,
+} from '../engine/runner.js';
+import { nowIso, safeJsonParse } from '../utils/id.js';
 
 export function createRunsRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -150,6 +155,7 @@ export function createRunsRouter(db: EvalMeshDB): Router {
         triggerSource: body.triggerSource,
         dispatchToSinks: body.dispatchToSinks,
         waitForCompletion: body.waitForCompletion,
+        concurrency: body.concurrency,
       });
       sendSuccess(req, res, run, 201);
     } catch (err) {
@@ -159,6 +165,26 @@ export function createRunsRouter(db: EvalMeshDB): Router {
       }
       next(err);
     }
+  });
+
+  router.post('/:id/cancel', (req, res, next) => {
+    const id = String(req.params.id);
+    const run = getRunById(db, id);
+    if (!run) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测任务不存在'));
+      return;
+    }
+
+    const cancelledActive = cancelEvaluationRun(id);
+    if (!cancelledActive && (run.status === 'QUEUED' || run.status === 'RUNNING')) {
+      db.sqlite
+        .prepare(
+          `UPDATE eval_runs SET status = 'FAILED', error_message = ?, finished_at = ? WHERE id = ?`,
+        )
+        .run('用户手动取消评测任务', nowIso(), id);
+    }
+
+    sendSuccess(req, res, { id, cancelled: true });
   });
 
   return router;

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   ERROR_CODES,
   createUserSchema,
@@ -6,6 +7,11 @@ import {
   type AuditLogEntry,
   type UserRole,
 } from '@evalmesh/shared';
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(4).max(120),
+  newPassword: z.string().min(6).max(120),
+});
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import {
@@ -21,6 +27,14 @@ import { genId, nowIso } from '../utils/id.js';
 
 export function createAuthRouter(db: EvalMeshDB): Router {
   const router = Router();
+
+  router.get('/status', (req, res) => {
+    sendSuccess(req, res, {
+      requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
+      seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',
+      version: '2.1.0',
+    });
+  });
 
   router.post('/login', validateBody(loginSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof loginSchema.parse>;
@@ -61,6 +75,38 @@ export function createAuthRouter(db: EvalMeshDB): Router {
       user: req.authUser,
       permissions: ROLE_PERMISSIONS[req.authUser.role],
     });
+  });
+
+  router.post('/change-password', validateBody(changePasswordSchema), (req, res, next) => {
+    if (!req.authUser) {
+      next(new AppError(401, ERROR_CODES.UNAUTHORIZED, '未登录'));
+      return;
+    }
+    const body = req.body as z.infer<typeof changePasswordSchema>;
+    const row = db.sqlite
+      .prepare(`SELECT id, username, role, password_hash FROM users WHERE id = ? AND status = 'ACTIVE'`)
+      .get(req.authUser.id) as Record<string, unknown> | undefined;
+
+    if (!row || !verifyPassword(body.currentPassword, String(row.password_hash))) {
+      next(new AppError(401, ERROR_CODES.UNAUTHORIZED, '当前原密码不正确'));
+      return;
+    }
+
+    db.sqlite
+      .prepare(`UPDATE users SET password_hash = ? WHERE id = ?`)
+      .run(hashPassword(body.newPassword), String(row.id));
+
+    recordAuditLog(db, {
+      actorUsername: req.authUser.username,
+      actorRole: req.authUser.role,
+      action: 'AUTH_CHANGE_PASSWORD',
+      resourceType: 'auth',
+      resourceId: req.authUser.id,
+      summary: `${req.authUser.displayName} (${req.authUser.username}) 更新了登录密码`,
+      requestId: req.requestId,
+    });
+
+    sendSuccess(req, res, { updated: true });
   });
 
   router.get('/users', (req, res) => {
@@ -131,9 +177,13 @@ export function createAuthRouter(db: EvalMeshDB): Router {
 
   router.get('/runtime-config', (req, res) => {
     sendSuccess(req, res, {
-      version: '2.0.0',
+      version: '2.1.0',
       dbDriver: process.env.EVALMESH_DB_DRIVER ?? 'sqlite',
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
+      seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',
+      evalConcurrency: Math.min(16, Math.max(1, Number(process.env.EVALMESH_CONCURRENCY ?? 4) || 4)),
+      schedulerEnabled: process.env.EVALMESH_ENABLE_SCHEDULER === 'true',
+      secretEncryption: 'AES-256-GCM',
       llmJudgeMode:
         process.env.EVALMESH_JUDGE_API_KEY && process.env.EVALMESH_JUDGE_BASE_URL
           ? 'EXTERNAL_LLM'

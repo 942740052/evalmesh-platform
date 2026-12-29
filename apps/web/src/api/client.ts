@@ -54,6 +54,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   const json = (await res.json()) as ApiResponse<T>;
+  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/open/')) {
+    setStoredAuthToken(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('evalmesh:unauthorized'));
+    }
+  }
   if (!res.ok || json.code !== 'OK') {
     throw new Error(json.message || `请求失败 (${res.status})`);
   }
@@ -181,12 +187,21 @@ export const api = {
     request<{ runNo: string; filename: string; markdown: string }>(
       `/runs/${runId}/export?format=json`,
     ),
+  cancelRun: (runId: string) =>
+    request<{ id: string; cancelled: boolean }>(`/runs/${runId}/cancel`, { method: 'POST' }),
 
   // Auth, RBAC & Audit
+  getAuthStatus: () =>
+    request<{ requireAuth: boolean; seedDemo: boolean; version: string }>('/auth/status'),
   login: (username: string, password: string) =>
     request<AuthSession>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
+    }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ updated: boolean }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
     }),
   getMe: () => request<{ user: UserAccount; permissions: string[] }>('/auth/me'),
   listUsers: () => request<UserAccount[]>('/auth/users'),
@@ -201,6 +216,10 @@ export const api = {
       version: string;
       dbDriver: string;
       requireAuth: boolean;
+      seedDemo: boolean;
+      evalConcurrency: number;
+      schedulerEnabled: boolean;
+      secretEncryption: string;
       llmJudgeMode: string;
       llmJudgeModel: string;
       nodeVersion: string;

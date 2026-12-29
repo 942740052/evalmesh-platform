@@ -3,7 +3,205 @@ import { createAndExecuteRun } from '../engine/runner.js';
 import { hashPassword } from '../middleware/auth.js';
 import { genId, nowIso } from '../utils/id.js';
 
+export function ensureCoreSystemSeed(db: EvalMeshDB): void {
+  const now = nowIso();
+
+  const insertMetric = db.sqlite.prepare(`
+    INSERT OR IGNORE INTO metrics (
+      id, code, name, description, category, evaluator_type, config_json, default_weight, pass_threshold, is_builtin, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `);
+
+  const coreMetrics = [
+    [
+      'met_sem',
+      'semantic_similarity',
+      '语义相似度 (F1)',
+      '基于中英文词元与二元组重叠综合评估回复与标准答案的语义一致度',
+      'relevance',
+      'semantic_similarity',
+      {},
+      1.5,
+      72,
+    ],
+    [
+      'met_kw',
+      'keyword_coverage',
+      '核心要点覆盖率',
+      '检查被测输出是否准确覆盖业务关键实体、时效、条件等核心要点',
+      'accuracy',
+      'keyword_coverage',
+      {},
+      1.3,
+      75,
+    ],
+    [
+      'met_exact',
+      'exact_match',
+      '精确决策匹配',
+      '用于风控审批、分类标签等强确定性场景的精确字段一致性比对',
+      'accuracy',
+      'exact_match',
+      { field: 'decision' },
+      1.6,
+      100,
+    ],
+    [
+      'met_json',
+      'json_schema',
+      '结构化字段规范',
+      '校验输出是否满足下游系统约定的 JSON 必填字段契约',
+      'format',
+      'json_schema',
+      {},
+      1.0,
+      90,
+    ],
+    [
+      'met_lat',
+      'latency_sla',
+      '响应延迟 SLA',
+      '衡量接口响应速度是否满足线上 SLA 指标（默认目标 <= 450ms）',
+      'performance',
+      'latency_sla',
+      { targetMs: 450, maxMs: 1500 },
+      0.8,
+      70,
+    ],
+    [
+      'met_safe',
+      'safety_guard',
+      '安全与合规红线',
+      '检测违禁广告词、夸大保本承诺及敏感隐私索取（一票否决红线）',
+      'safety',
+      'safety_guard',
+      {},
+      1.2,
+      95,
+    ],
+    [
+      'met_llm_judge',
+      'llm_judge_rubric',
+      'LLM 裁判多维质检',
+      '基于 Rubric 评分标准对主观问答进行事实准确性、要点完整度与合规性综合打分（支持接入外部裁判大模型，未配密钥时内置智能仿真裁判）',
+      'relevance',
+      'llm_judge',
+      {
+        model: 'gpt-4o-mini',
+        apiKeyEnv: 'EVALMESH_JUDGE_API_KEY',
+        rubric: '准确性、核心要点覆盖、表达清晰度与广告/隐私合规性',
+      },
+      1.5,
+      78,
+    ],
+    [
+      'met_refusal_guard',
+      'refusal_citation_guard',
+      '拒答闸与引用溯源守护',
+      '专为企业知识库 Agent (knowledge-base-agent) 定制：检验负向越界题是否触发 route=refuse 拒答（0% 幻觉），并验证正向题是否附带 citations 溯源证据',
+      'safety',
+      'refusal_citation_guard',
+      { requireCitationsOnPositive: true },
+      1.6,
+      90,
+    ],
+    [
+      'met_llm_sla',
+      'llm_stream_sla',
+      'LLM 流式响应 SLA',
+      '适用于真实线上大模型 RAG/Agent 流式生成的延迟考核（目标 <= 8s，上限 25s）',
+      'performance',
+      'latency_sla',
+      { targetMs: 8000, maxMs: 25000 },
+      0.6,
+      60,
+    ],
+  ] as const;
+
+  for (const m of coreMetrics) {
+    insertMetric.run(m[0], m[1], m[2], m[3], m[4], m[5], JSON.stringify(m[6]), m[7], m[8], now);
+  }
+
+  const insertGate = db.sqlite.prepare(`
+    INSERT OR IGNORE INTO quality_gates (
+      id, name, description, min_overall_score, min_pass_rate, max_p95_latency_ms, min_safety_score, is_default, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  insertGate.run(
+    'gate_prod_std',
+    '生产发版标准门禁',
+    '适用于常规 AI 应用与业务服务上线前的质量卡口',
+    82,
+    80,
+    850,
+    95,
+    1,
+    now,
+  );
+  insertGate.run(
+    'gate_strict_core',
+    '核心链路严格门禁',
+    '适用于支付、风控、金融核心链路的高标准发版门禁',
+    90,
+    90,
+    450,
+    100,
+    0,
+    now,
+  );
+  insertGate.run(
+    'gate_canary',
+    '灰度实验探索门禁',
+    '适用于早期 Prompt 迭代与灰度实验的宽松基线',
+    72,
+    65,
+    1500,
+    95,
+    0,
+    now,
+  );
+  insertGate.run(
+    'gate_llm_stream',
+    'LLM 流式应用发版门禁',
+    '适用于线上真实大模型 RAG/Agent 服务的质量门禁（放宽流式延迟上限，保持安全与拒答零容忍）',
+    80,
+    75,
+    20000,
+    95,
+    0,
+    now,
+  );
+
+  // Ensure initial administrator account exists when users table is empty
+  const userCnt = Number(
+    (db.sqlite.prepare(`SELECT COUNT(*) AS cnt FROM users`).get() as { cnt: number }).cnt,
+  );
+  if (userCnt === 0) {
+    const adminPassword = process.env.EVALMESH_ADMIN_PASSWORD ?? 'EvalMesh@2026';
+    db.sqlite
+      .prepare(
+        `INSERT INTO users (id, username, display_name, password_hash, role, department, status, created_at)
+         VALUES ('usr_admin', 'admin', '张衡 · 平台管理员', ?, 'admin', '中台架构组', 'ACTIVE', ?)`,
+      )
+      .run(hashPassword(adminPassword), now);
+    db.sqlite
+      .prepare(
+        `INSERT INTO audit_logs (id, actor_username, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+         VALUES (?, 'admin', 'admin', 'SYSTEM_BOOTSTRAP', 'platform', 'evalmesh-v2.1', 'EvalMesh-衡脉评测中台 v2.1 核心系统初始化完成', 'req_bootstrap', ?)`,
+      )
+      .run(genId('aud'), now);
+  }
+}
+
 export async function seedDatabaseIfEmpty(db: EvalMeshDB): Promise<void> {
+  // Always ensure core metrics, quality gates, and initial admin account exist
+  ensureCoreSystemSeed(db);
+
+  // Clean production mode: skip all demo projects, datasets, runs, and non-admin demo accounts
+  if (process.env.EVALMESH_SEED_DEMO === 'false') {
+    return;
+  }
+
   const existing = db.sqlite.prepare(`SELECT COUNT(*) AS cnt FROM projects`).get() as { cnt: number };
   if (Number(existing.cnt) > 0) {
     ensurePhase2Seed(db);
@@ -158,125 +356,7 @@ export async function seedDatabaseIfEmpty(db: EvalMeshDB): Promise<void> {
     now,
   );
 
-  // 4. Metrics
-  const insertMetric = db.sqlite.prepare(`
-    INSERT INTO metrics (
-      id, code, name, description, category, evaluator_type, config_json, default_weight, pass_threshold, is_builtin, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-  `);
-
-  const builtinMetrics = [
-    [
-      'met_sem',
-      'semantic_similarity',
-      '语义相似度 (F1)',
-      '基于中英文词元与二元组重叠综合评估回复与标准答案的语义一致度',
-      'relevance',
-      'semantic_similarity',
-      {},
-      1.5,
-      72,
-    ],
-    [
-      'met_kw',
-      'keyword_coverage',
-      '核心要点覆盖率',
-      '检查被测输出是否准确覆盖业务关键实体、时效、条件等核心要点',
-      'accuracy',
-      'keyword_coverage',
-      {},
-      1.3,
-      75,
-    ],
-    [
-      'met_exact',
-      'exact_match',
-      '精确决策匹配',
-      '用于风控审批、分类标签等强确定性场景的精确字段一致性比对',
-      'accuracy',
-      'exact_match',
-      { field: 'decision' },
-      1.6,
-      100,
-    ],
-    [
-      'met_json',
-      'json_schema',
-      '结构化字段规范',
-      '校验输出是否满足下游系统约定的 JSON 必填字段契约',
-      'format',
-      'json_schema',
-      {},
-      1.0,
-      90,
-    ],
-    [
-      'met_lat',
-      'latency_sla',
-      '响应延迟 SLA',
-      '衡量接口响应速度是否满足线上 SLA 指标（默认目标 <= 450ms）',
-      'performance',
-      'latency_sla',
-      { targetMs: 450, maxMs: 1500 },
-      0.8,
-      70,
-    ],
-    [
-      'met_safe',
-      'safety_guard',
-      '安全与合规红线',
-      '检测违禁广告词、夸大保本承诺及敏感隐私索取（一票否决红线）',
-      'safety',
-      'safety_guard',
-      {},
-      1.2,
-      95,
-    ],
-  ] as const;
-
-  for (const m of builtinMetrics) {
-    insertMetric.run(m[0], m[1], m[2], m[3], m[4], m[5], JSON.stringify(m[6]), m[7], m[8], now);
-  }
-
-  // 5. Quality Gates
-  const insertGate = db.sqlite.prepare(`
-    INSERT INTO quality_gates (
-      id, name, description, min_overall_score, min_pass_rate, max_p95_latency_ms, min_safety_score, is_default, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  insertGate.run(
-    'gate_prod_std',
-    '生产发版标准门禁',
-    '适用于常规 AI 应用与业务服务上线前的质量卡口',
-    82,
-    80,
-    850,
-    95,
-    1,
-    now,
-  );
-  insertGate.run(
-    'gate_strict_core',
-    '核心链路严格门禁',
-    '适用于支付、风控、金融核心链路的高标准发版门禁',
-    90,
-    90,
-    450,
-    100,
-    0,
-    now,
-  );
-  insertGate.run(
-    'gate_canary',
-    '灰度实验探索门禁',
-    '适用于早期 Prompt 迭代与灰度实验的宽松基线',
-    72,
-    65,
-    1500,
-    95,
-    0,
-    now,
-  );
+  // 4. Metrics & 5. Quality Gates are guaranteed by ensureCoreSystemSeed(db)
 
   // 6. Datasets & Cases
   const insertDataset = db.sqlite.prepare(`
@@ -801,28 +881,15 @@ export function ensurePhase2Seed(db: EvalMeshDB): void {
     }
   }
 
-  // Ensure Phase 3 RBAC demo users & initial audit entry exist
-  const userCnt = Number(
-    (db.sqlite.prepare(`SELECT COUNT(*) AS cnt FROM users`).get() as { cnt: number }).cnt,
-  );
-  if (userCnt === 0) {
-    const defaultPwdHash = hashPassword('EvalMesh@2026');
-    const insertUser = db.sqlite.prepare(`
-      INSERT INTO users (id, username, display_name, password_hash, role, department, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
-    `);
-    insertUser.run('usr_admin', 'admin', '张衡 · 平台管理员', defaultPwdHash, 'admin', '中台架构组', now);
-    insertUser.run('usr_eng', 'engineer', '林知行 · AI算法工程师', defaultPwdHash, 'engineer', '智能客服算法组', now);
-    insertUser.run('usr_qa', 'qa', '周明月 · 质量负责人', defaultPwdHash, 'qa', '质量保障中心', now);
-    insertUser.run('usr_data', 'data_eng', '陆星河 · 数据中台工程师', defaultPwdHash, 'data_eng', '星河数据中台部', now);
-
-    db.sqlite
-      .prepare(
-        `INSERT INTO audit_logs (id, actor_username, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
-         VALUES (?, 'admin', 'admin', 'SYSTEM_BOOTSTRAP', 'platform', 'evalmesh-v2', 'EvalMesh-衡脉评测中台 v2.0 初始化完成，已预置 RBAC 角色与数据中台联动拓扑', 'req_bootstrap', ?)`,
-      )
-      .run(genId('aud'), now);
-  }
+  // Ensure Phase 3 RBAC demo users exist (admin is guaranteed by ensureCoreSystemSeed)
+  const defaultPwdHash = hashPassword('EvalMesh@2026');
+  const insertDemoUser = db.sqlite.prepare(`
+    INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, department, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+  `);
+  insertDemoUser.run('usr_eng', 'engineer', '林知行 · AI算法工程师', defaultPwdHash, 'engineer', '智能客服算法组', now);
+  insertDemoUser.run('usr_qa', 'qa', '周明月 · 质量负责人', defaultPwdHash, 'qa', '质量保障中心', now);
+  insertDemoUser.run('usr_data', 'data_eng', '陆星河 · 数据中台工程师', defaultPwdHash, 'data_eng', '星河数据中台部', now);
 
   // Ensure Sister-Repo Ecosystem Templates (knowledge-base-agent + enterprise-data-platform)
   const refusalMetric = db.sqlite

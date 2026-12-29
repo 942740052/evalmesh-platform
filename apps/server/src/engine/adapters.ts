@@ -1,4 +1,5 @@
 import type { DatasetCase, Project } from '@evalmesh/shared';
+import { decryptAdapterHeaders } from '../utils/crypto.js';
 
 export interface TargetInvocationResult {
   output: Record<string, unknown>;
@@ -231,7 +232,7 @@ export async function invokeProjectTarget(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(project.adapterConfig.headers ?? {}),
+          ...decryptAdapterHeaders(project.adapterConfig.headers),
         },
         body: JSON.stringify({
           model: project.adapterConfig.modelName ?? targetVersion,
@@ -268,7 +269,7 @@ export async function invokeProjectTarget(
       headers: {
         'Content-Type': 'application/json',
         'X-EvalMesh-Target-Version': targetVersion,
-        ...(project.adapterConfig.headers ?? {}),
+        ...decryptAdapterHeaders(project.adapterConfig.headers),
       },
       ...(method === 'POST'
         ? {
@@ -338,7 +339,7 @@ export async function pingProjectTarget(project: Project): Promise<{
 
     const res = await fetch(probeUrl, {
       method,
-      headers: project.adapterConfig.headers ?? {},
+      headers: decryptAdapterHeaders(project.adapterConfig.headers),
       signal: controller.signal,
     });
     const latencyMs = Math.max(1, Math.round(performance.now() - start));
@@ -386,7 +387,7 @@ async function invokeKbaSseAdapter(
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(project.adapterConfig.headers ?? {}),
+      ...decryptAdapterHeaders(project.adapterConfig.headers),
     };
 
     // Resolve Bearer token from env or login endpoint if not already supplied
@@ -503,7 +504,7 @@ async function invokeEdpMetricsAdapter(
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(project.adapterConfig.headers ?? {}),
+      ...decryptAdapterHeaders(project.adapterConfig.headers),
     };
     const envToken = project.adapterConfig.bearerTokenEnv
       ? process.env[project.adapterConfig.bearerTokenEnv]

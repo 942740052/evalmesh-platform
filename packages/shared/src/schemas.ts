@@ -108,6 +108,7 @@ export const createRunSchema = z.object({
   triggerSource: z.enum(TRIGGER_SOURCES).default('console'),
   dispatchToSinks: z.boolean().default(true),
   waitForCompletion: z.boolean().default(false),
+  concurrency: z.number().int().min(1).max(12).optional(),
 });
 
 export const openTriggerRunSchema = z.object({
