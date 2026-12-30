@@ -180,14 +180,14 @@ export function SecurityAuditPage({
             </button>
             <button
               onClick={() => setPwdOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-900 hover:bg-zinc-200/80"
             >
               <KeyRound className="h-3.5 w-3.5" />
               修改密码
             </button>
             <button
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
             >
               <UserPlus className="h-4 w-4" />
               新增成员账号
@@ -228,7 +228,7 @@ export function SecurityAuditPage({
                   key={u.id}
                   className={`rounded-2xl border p-4 text-xs transition ${
                     isCurrent
-                      ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/20'
+                      ? 'border-zinc-900 bg-zinc-50/80 ring-1 ring-zinc-900/10'
                       : 'border-slate-200/80 bg-white'
                   }`}
                 >
@@ -245,14 +245,14 @@ export function SecurityAuditPage({
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     {isCurrent ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-indigo-700">
+                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-zinc-900">
                         <CheckCircle2 className="h-3.5 w-3.5" /> 当前活跃身份
                       </span>
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           onClick={() => handleQuickSwitch(u.username)}
-                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-200 bg-zinc-100 px-2.5 py-1 font-semibold text-zinc-900 hover:bg-zinc-200/80"
                         >
                           <KeyRound className="h-3 w-3" />
                           切换
@@ -302,7 +302,7 @@ export function SecurityAuditPage({
 
           <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5 text-sm font-semibold text-slate-900">
-              <Users className="h-4 w-4 text-indigo-600" />
+              <Users className="h-4 w-4 text-zinc-700" />
               RBAC 角色权限矩阵
             </div>
             <div className="overflow-x-auto">
@@ -381,11 +381,11 @@ export function SecurityAuditPage({
                         <span className="font-mono font-semibold text-slate-900">
                           {l.actorUsername}
                         </span>
-                        <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                        <span className="ml-1.5 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-900">
                           {l.actorRole}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-indigo-700">
+                      <td className="px-4 py-3 font-mono text-[11px] text-zinc-900">
                         {l.action}
                       </td>
                       <td className="px-4 py-3 text-slate-700">{l.summary}</td>
@@ -407,12 +407,12 @@ export function SecurityAuditPage({
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
             <div className="mb-4 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Cpu className="h-4 w-4 text-indigo-600" />
+                <Cpu className="h-4 w-4 text-zinc-700" />
                 当前服务运行态配置
               </div>
               <button
                 onClick={handleExportBackup}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-200/80"
               >
                 <Download className="h-3.5 w-3.5" />
                 导出平台配置备份 (JSON)
@@ -544,7 +544,7 @@ EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               确认创建
@@ -592,7 +592,7 @@ EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               确认修改
             </button>

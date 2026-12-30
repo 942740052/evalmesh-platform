@@ -76,7 +76,6 @@ export function OverviewPage({
       value: data.kpis.totalProjects,
       sub: '多态协议统一纳管',
       icon: FolderGit2,
-      accent: 'text-indigo-600 bg-indigo-50',
       onClick: () => onNavigate('projects'),
     },
     {
@@ -84,7 +83,6 @@ export function OverviewPage({
       value: `${data.kpis.totalDatasets} / ${data.kpis.totalCases}`,
       sub: '含数据中台血缘快照',
       icon: Database,
-      accent: 'text-sky-600 bg-sky-50',
       onClick: () => onNavigate('datasets'),
     },
     {
@@ -92,7 +90,6 @@ export function OverviewPage({
       value: `${data.kpis.totalRuns} 次`,
       sub: `全局综合均分 ${data.kpis.avgOverallScore.toFixed(1)}`,
       icon: Activity,
-      accent: 'text-violet-600 bg-violet-50',
       onClick: () => onNavigate('runs'),
     },
     {
@@ -100,7 +97,6 @@ export function OverviewPage({
       value: `${data.kpis.gatePassRate.toFixed(1)}%`,
       sub: '自动把关发版质量',
       icon: CheckCircle2,
-      accent: 'text-emerald-600 bg-emerald-50',
       onClick: () => onNavigate('runs'),
     },
     {
@@ -108,7 +104,6 @@ export function OverviewPage({
       value: `${data.kpis.sinkDeliveryRate.toFixed(1)}%`,
       sub: `数仓宽表已入库 ${data.dataMeshSummary.warehouseRows} 条`,
       icon: Share2,
-      accent: 'text-amber-600 bg-amber-50',
       onClick: () => onNavigate('datamesh'),
     },
   ];
@@ -129,14 +124,14 @@ export function OverviewPage({
             </button>
             <button
               onClick={() => onNavigate('compare')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 transition"
             >
               <GitCompareArrows className="h-3.5 w-3.5" />
               多版本对比
             </button>
             <button
               onClick={() => onNavigate('runs', { action: 'new' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-white/10 hover:bg-zinc-800 transition"
             >
               <Play className="h-3.5 w-3.5" />
               发起评测任务
@@ -153,60 +148,70 @@ export function OverviewPage({
             <button
               key={card.label}
               onClick={card.onClick}
-              className="group rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs hover:border-indigo-300 hover:shadow-md transition"
+              className="group rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-zinc-300 hover:shadow-[0_8px_24px_-14px_rgba(24,24,27,0.12)] transition"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-500">{card.label}</span>
-                <span className={`rounded-lg p-2 ${card.accent}`}>
+                <span className="text-xs font-medium text-zinc-500">{card.label}</span>
+                <span className="rounded-lg bg-zinc-100 p-2 text-zinc-600 group-hover:bg-zinc-900 group-hover:text-white transition">
                   <Icon className="h-4 w-4" />
                 </span>
               </div>
-              <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+              <div className="mt-3 text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">
                 {card.value}
               </div>
-              <div className="mt-1 text-xs text-slate-500">{card.sub}</div>
+              <div className="mt-1 text-xs text-zinc-500">{card.sub}</div>
             </button>
           );
         })}
       </div>
 
-      {/* Data Mesh Live Closed-Loop Banner */}
-      <div className="mb-6 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-5 text-white shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* Architectural Light Data Mesh Closed-Loop Card */}
+      <div className="relative mb-6 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+        <div className="bg-dot-grid pointer-events-none absolute inset-0 opacity-35" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-xs font-medium text-indigo-200 ring-1 ring-indigo-400/30">
-              <Sparkles className="h-3 w-3" />
-              EvalMesh 数据中台与多项目双向联动拓扑
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-700 ring-1 ring-zinc-200/80">
+              <Sparkles className="h-3 w-3 text-teal-700" />
+              EvalMesh 通用评测与数据双向联动拓扑
             </div>
-            <h2 className="mt-2 text-base font-semibold">
+            <h2 className="mt-2 text-base font-semibold tracking-tight text-zinc-950">
               数据供给 → 统一评测执行 → 门禁裁决 → 数仓宽表回流
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:w-[62%]">
-            <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs ring-1 ring-white/15">
-              <div className="text-[11px] text-indigo-200">上游 · 数据中台供给</div>
-              <div className="mt-1 text-lg font-bold tabular-nums">
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/90 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                <span className="font-mono font-semibold text-teal-700">01</span>
+                上游 · 数据中台供给
+              </div>
+              <div className="mt-1 text-lg font-semibold text-zinc-950 tabular-nums">
                 {data.dataMeshSummary.upstreamSources} 个 DWD 源表
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-300">
+              <div className="mt-0.5 text-[11px] text-zinc-500">
                 自动携带血缘快照版本号
               </div>
             </div>
-            <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs ring-1 ring-white/15">
-              <div className="text-[11px] text-sky-200">中枢 · 衡脉评测引擎</div>
-              <div className="mt-1 text-lg font-bold tabular-nums">
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/90 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                <span className="font-mono font-semibold text-teal-700">02</span>
+                中枢 · 衡脉评测引擎
+              </div>
+              <div className="mt-1 text-lg font-semibold text-zinc-950 tabular-nums">
                 {data.kpis.totalProjects} 项目 · {data.kpis.telemetryCount} 线上反馈
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-300">
+              <div className="mt-0.5 text-[11px] text-zinc-500">
                 支持主动拨测 + Open API 接入
               </div>
             </div>
-            <div className="rounded-xl bg-white/10 p-3 backdrop-blur-xs ring-1 ring-white/15">
-              <div className="text-[11px] text-emerald-200">下游 · 数据中台回流</div>
-              <div className="mt-1 text-lg font-bold tabular-nums">
+            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/90 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                <span className="font-mono font-semibold text-teal-700">03</span>
+                下游 · 数据中台回流
+              </div>
+              <div className="mt-1 text-lg font-semibold text-zinc-950 tabular-nums">
                 {data.dataMeshSummary.deliveredEvents} 次成功入仓
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-300">
+              <div className="mt-0.5 text-[11px] text-zinc-500">
                 DWS 宽表 {data.dataMeshSummary.warehouseRows} 行 · 失败 {data.dataMeshSummary.failedEvents}
               </div>
             </div>
@@ -244,49 +249,49 @@ export function OverviewPage({
               <AreaChart data={data.scoreTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                 <defs>
                   <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#18181b" stopOpacity={0.14} />
+                    <stop offset="95%" stopColor="#18181b" stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="passGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.24} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#0d9488" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#0d9488" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                 <XAxis
                   dataKey="targetVersion"
-                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  tick={{ fontSize: 11, fill: '#71717a' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   domain={[0, 100]}
-                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  tick={{ fontSize: 11, fill: '#71717a' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
+                    borderRadius: 10,
+                    border: '1px solid #e4e4e7',
                     fontSize: 12,
-                    boxShadow: '0 10px 25px -5px rgba(15,23,42,0.1)',
+                    boxShadow: '0 10px 25px -8px rgba(24,24,27,0.1)',
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="overallScore"
                   name="综合得分"
-                  stroke="#4f46e5"
-                  strokeWidth={2.2}
+                  stroke="#18181b"
+                  strokeWidth={2}
                   fill="url(#scoreGrad)"
                 />
                 <Area
                   type="monotone"
                   dataKey="passRate"
                   name="通过率 (%)"
-                  stroke="#10b981"
-                  strokeWidth={2}
+                  stroke="#0d9488"
+                  strokeWidth={1.8}
                   fill="url(#passGrad)"
                 />
               </AreaChart>
@@ -300,7 +305,7 @@ export function OverviewPage({
             <h3 className="text-sm font-semibold text-slate-900">接入项目质量健康度</h3>
             <button
               onClick={() => onNavigate('projects')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:text-zinc-900"
             >
               管理 <ArrowRight className="h-3 w-3" />
             </button>
@@ -309,7 +314,7 @@ export function OverviewPage({
             {data.projectHealth.map((p) => (
               <div
                 key={p.projectId}
-                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-indigo-200 transition"
+                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-zinc-200 transition"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -339,12 +344,12 @@ export function OverviewPage({
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-indigo-600" />
+            <Layers className="h-4 w-4 text-zinc-700" />
             <h3 className="text-sm font-semibold text-slate-900">最新评测任务记录</h3>
           </div>
           <button
             onClick={() => onNavigate('runs')}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+            className="text-xs font-medium text-zinc-700 hover:text-zinc-900"
           >
             查看全部任务 →
           </button>
@@ -369,9 +374,9 @@ export function OverviewPage({
                 <tr
                   key={run.id}
                   onClick={() => onNavigate('runs', { runId: run.id })}
-                  className="cursor-pointer hover:bg-indigo-50/40 transition"
+                  className="cursor-pointer hover:bg-zinc-50/80 transition"
                 >
-                  <td className="px-5 py-3 font-mono font-medium text-indigo-700">{run.runNo}</td>
+                  <td className="px-5 py-3 font-mono font-medium text-zinc-900">{run.runNo}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-slate-900">{run.projectName}</div>
                     <div className="font-mono text-[11px] text-slate-500">{run.targetVersion}</div>

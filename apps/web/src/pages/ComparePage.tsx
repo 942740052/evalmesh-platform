@@ -124,19 +124,19 @@ export function ComparePage({
         </div>
 
         <div className="flex items-center justify-center md:col-span-1">
-          <div className="rounded-full bg-indigo-50 p-2 text-indigo-600">
+          <div className="rounded-full bg-zinc-100 p-2 text-zinc-700">
             <GitCompareArrows className="h-4 w-4" />
           </div>
         </div>
 
         <div className="md:col-span-5">
-          <label className="mb-1.5 block text-xs font-semibold text-indigo-700">
+          <label className="mb-1.5 block text-xs font-semibold text-zinc-900">
             候选版本 (Candidate)
           </label>
           <select
             value={candidateId}
             onChange={(e) => setCandidateId(e.target.value)}
-            className="w-full rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-xs font-medium text-slate-900"
+            className="w-full rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-xs font-medium text-slate-900"
           >
             {runs.map((r) => (
               <option key={r.id} value={r.id}>
@@ -251,8 +251,8 @@ export function ComparePage({
                     <Radar
                       name={`候选 ${comparison.candidateRun.targetVersion}`}
                       dataKey="candidateScore"
-                      stroke="#4f46e5"
-                      fill="#4f46e5"
+                      stroke="#0d9488"
+                      fill="#0d9488"
                       fillOpacity={0.35}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -281,7 +281,7 @@ export function ComparePage({
                     <Bar
                       dataKey="candidateScore"
                       name={`候选 ${comparison.candidateRun.targetVersion}`}
-                      fill="#4f46e5"
+                      fill="#0d9488"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -321,7 +321,7 @@ export function ComparePage({
                             : ''
                       }
                     >
-                      <td className="px-5 py-3 font-mono font-semibold text-indigo-700">
+                      <td className="px-5 py-3 font-mono font-semibold text-zinc-900">
                         {c.externalId}
                       </td>
                       <td className="max-w-xs truncate px-4 py-3 text-slate-700">

@@ -51,10 +51,10 @@ export function VerdictBadge({ verdict }: { verdict: GateVerdict | null | undefi
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
   const styles: Record<RunStatus, { cls: string; label: string }> = {
-    QUEUED: { cls: 'bg-slate-100 text-slate-600', label: '排队中' },
-    RUNNING: { cls: 'bg-indigo-50 text-indigo-700 animate-pulse', label: '执行中' },
-    COMPLETED: { cls: 'bg-sky-50 text-sky-700', label: '已完成' },
-    FAILED: { cls: 'bg-rose-50 text-rose-700', label: '异常终止' },
+    QUEUED: { cls: 'bg-zinc-100 text-zinc-600 ring-1 ring-inset ring-zinc-200/80', label: '排队中' },
+    RUNNING: { cls: 'bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-200/80 animate-pulse', label: '执行中' },
+    COMPLETED: { cls: 'bg-zinc-50 text-zinc-700 ring-1 ring-inset ring-zinc-200/80', label: '已完成' },
+    FAILED: { cls: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80', label: '异常终止' },
   };
   const s = styles[status];
   return (
@@ -135,21 +135,21 @@ export function Modal({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[3px] animate-[fadeIn_140ms_ease-out]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/35 p-4 backdrop-blur-[3px] animate-[fadeIn_140ms_ease-out]"
     >
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-[0_24px_64px_-12px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/10 flex flex-col animate-[scaleIn_160ms_cubic-bezier(0.16,1,0.3,1)]`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-[0_24px_64px_-16px_rgba(24,24,27,0.22)] flex flex-col animate-[scaleIn_160ms_cubic-bezier(0.16,1,0.3,1)]`}
       >
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4.5">
+        <div className="flex items-start justify-between border-b border-zinc-100 px-6 py-4">
           <div className="min-w-0 pr-3">
-            <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h3>
-            {subtitle && <p className="mt-1 text-xs leading-relaxed text-slate-500">{subtitle}</p>}
+            <h3 className="text-[15px] font-semibold tracking-tight text-zinc-900">{title}</h3>
+            {subtitle && <p className="mt-1 text-xs leading-relaxed text-zinc-500">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭弹窗"
-            className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+            className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 transition"
           >
             <X className="h-4 w-4" />
           </button>
@@ -233,17 +233,17 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/80 px-6 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
-        <Icon className="h-6 w-6" />
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white/80 px-6 py-12 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 ring-1 ring-zinc-200/80">
+        <Icon className="h-5 w-5" />
       </div>
-      <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">{description}</p>
+      <h3 className="mt-4 text-sm font-semibold text-zinc-900">{title}</h3>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-500">{description}</p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-zinc-800 transition"
         >
           {actionLabel}
         </button>
@@ -328,7 +328,7 @@ export function SegmentedControl<T extends string>({
             {opt.badge !== undefined && (
               <span
                 className={`rounded-full px-1.5 py-0 text-[10px] tabular-nums ${
-                  active ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200/70 text-slate-500'
+                  active ? 'bg-zinc-100 text-zinc-800' : 'bg-zinc-200/70 text-zinc-500'
                 }`}
               >
                 {opt.badge}

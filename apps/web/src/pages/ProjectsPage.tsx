@@ -387,7 +387,7 @@ export function ProjectsPage({
         actions={
           <button
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800 transition"
           >
             <Plus className="h-4 w-4" />
             注册新接入项目
@@ -465,7 +465,7 @@ export function ProjectsPage({
                 className={`rounded-2xl border bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition ${
                   isPaused
                     ? 'border-slate-200 opacity-85'
-                    : 'border-slate-200/80 hover:border-indigo-200 hover:shadow-[0_8px_24px_-12px_rgba(15,23,42,0.12)]'
+                    : 'border-slate-200/80 hover:border-zinc-200 hover:shadow-[0_8px_24px_-12px_rgba(15,23,42,0.12)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -474,7 +474,7 @@ export function ProjectsPage({
                       <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">
                         {p.name}
                       </h3>
-                      <span className="shrink-0 whitespace-nowrap rounded-md bg-indigo-50/90 px-2 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-100">
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-zinc-100/90 px-2 py-0.5 text-[11px] font-medium text-zinc-900 ring-1 ring-inset ring-zinc-200/80">
                         {getProjectTypeLabel(p.type)}
                       </span>
                       <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
@@ -501,7 +501,7 @@ export function ProjectsPage({
                 <div className="mt-4 rounded-xl bg-slate-50/80 p-3 text-xs ring-1 ring-slate-200/60">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                      <Server className="h-3.5 w-3.5 text-indigo-500" />
+                      <Server className="h-3.5 w-3.5 text-teal-700" />
                       {ADAPTER_TYPE_LABELS[p.adapterType]}
                       {p.adapterConfig.method && p.adapterType === 'http-json' && (
                         <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200/80">
@@ -580,7 +580,7 @@ export function ProjectsPage({
                       onClick={() => openEditModal(p)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
                     >
-                      <Settings2 className="h-3.5 w-3.5 text-indigo-600" />
+                      <Settings2 className="h-3.5 w-3.5 text-zinc-700" />
                       配置
                     </button>
                     <button
@@ -686,8 +686,8 @@ export function ProjectsPage({
                 onClick={() => setCustomTypeMode(true)}
                 className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
                   customTypeMode
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'border border-dashed border-slate-300 bg-white text-slate-600 hover:border-indigo-400 hover:text-indigo-600'
+                    ? 'bg-zinc-900 text-white shadow-xs'
+                    : 'border border-dashed border-slate-300 bg-white text-slate-600 hover:border-zinc-400 hover:text-zinc-700'
                 }`}
               >
                 + 自定义类型
@@ -700,7 +700,7 @@ export function ProjectsPage({
                 value={customTypeInput}
                 onChange={(e) => setCustomTypeInput(e.target.value)}
                 placeholder="输入任意项目类型，如 支付网关 / 多模态视觉 / 推荐召回 / IoT 边缘推理"
-                className="mt-2.5 w-full rounded-xl border border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs"
+                className="mt-2.5 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs"
               />
             )}
           </div>
@@ -719,13 +719,13 @@ export function ProjectsPage({
                     onClick={() => handleSelectAdapter(t)}
                     className={`rounded-xl border p-2.5 text-left transition ${
                       active
-                        ? 'border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/20'
+                        ? 'border-zinc-900 bg-zinc-50/90 ring-1 ring-zinc-900/10'
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
                     }`}
                   >
                     <div
                       className={`text-[11px] font-semibold ${
-                        active ? 'text-indigo-900' : 'text-slate-800'
+                        active ? 'text-zinc-950' : 'text-slate-800'
                       }`}
                     >
                       {meta.short}
@@ -948,7 +948,7 @@ export function ProjectsPage({
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-indigo-600 px-5 py-2 font-semibold text-white shadow-sm hover:bg-indigo-700"
+              className="rounded-xl bg-zinc-900 px-5 py-2 font-semibold text-white shadow-sm hover:bg-zinc-800"
             >
               确认注册
             </button>
@@ -1128,7 +1128,7 @@ export function ProjectsPage({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+                className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-800"
               >
                 保存配置
               </button>
@@ -1169,7 +1169,7 @@ const run = await client.assertQualityGate({
 console.log('门禁通过:', run.runNo, run.overallScore);`,
                     )
                   }
-                  className="text-indigo-600 hover:underline"
+                  className="text-zinc-700 hover:underline"
                 >
                   复制代码
                 </button>

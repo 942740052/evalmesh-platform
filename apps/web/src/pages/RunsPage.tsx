@@ -260,7 +260,7 @@ export function RunsPage({
             </button>
             <button
               onClick={() => setNewOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800"
             >
               <Play className="h-3.5 w-3.5" />
               发起新评测任务
@@ -333,7 +333,7 @@ export function RunsPage({
                     : 0;
                 return (
                 <tr key={run.id} className="hover:bg-slate-50/70 transition">
-                  <td className="px-5 py-3 font-mono font-semibold text-indigo-700 whitespace-nowrap">
+                  <td className="px-5 py-3 font-mono font-semibold text-zinc-900 whitespace-nowrap">
                     {run.runNo}
                   </td>
                   <td className="px-4 py-3">
@@ -355,7 +355,7 @@ export function RunsPage({
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
                           isActive
-                            ? 'bg-indigo-500 animate-pulse'
+                            ? 'bg-teal-600 animate-pulse'
                             : run.status === 'FAILED'
                               ? 'bg-rose-500'
                               : 'bg-emerald-500'
@@ -388,7 +388,7 @@ export function RunsPage({
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => openRunDetail(run.id)}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-900 hover:bg-zinc-200/80"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         报告
@@ -405,7 +405,7 @@ export function RunsPage({
                       ) : (
                         <button
                           onClick={() => handleRerun(run)}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-zinc-200 hover:bg-zinc-100 hover:text-zinc-900"
                           title="一键重跑该配置"
                         >
                           <RotateCw className="h-3.5 w-3.5" />
@@ -449,7 +449,7 @@ export function RunsPage({
                       setNewOpen(false);
                       onNavigate('projects', { action: 'create' });
                     }}
-                    className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+                    className="text-[11px] font-medium text-zinc-700 hover:text-zinc-900 hover:underline"
                   >
                     + 注册新项目
                   </button>
@@ -521,7 +521,7 @@ export function RunsPage({
                           key={preset}
                           type="button"
                           onClick={() => setRunForm({ ...runForm, targetVersion: preset })}
-                          className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-indigo-50 hover:text-indigo-700"
+                          className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-zinc-100 hover:text-zinc-900"
                         >
                           {preset}
                         </button>
@@ -585,7 +585,7 @@ export function RunsPage({
                     onClick={() => toggleMetric(m.code)}
                     className={`rounded-xl border p-2.5 text-left transition ${
                       checked
-                        ? 'border-indigo-500 bg-indigo-50/70 text-indigo-900'
+                        ? 'border-zinc-900 bg-zinc-100/80 text-zinc-950'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -605,7 +605,7 @@ export function RunsPage({
                 type="checkbox"
                 checked={runForm.dispatchToSinks}
                 onChange={(e) => setRunForm({ ...runForm, dispatchToSinks: e.target.checked })}
-                className="rounded border-slate-300 text-indigo-600"
+                className="rounded border-slate-300 text-zinc-700"
               />
               <span>完成后自动组装宽表事件回流至星河数据中台 Sink</span>
             </label>
@@ -636,7 +636,7 @@ export function RunsPage({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
             >
               <Play className="h-3.5 w-3.5" />
               {submitting ? '正在提交...' : '异步发起评测'}
@@ -678,7 +678,7 @@ export function RunsPage({
               </button>
               <button
                 onClick={() => handleExportMarkdown(selectedRun)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-200/80"
               >
                 <Download className="h-3.5 w-3.5" />
                 导出 Markdown 质量报告
@@ -694,7 +694,7 @@ export function RunsPage({
               </div>
               <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70">
                 <div className="text-[11px] text-slate-500">加权综合得分</div>
-                <div className="mt-1 text-xl font-bold text-indigo-700 tabular-nums">
+                <div className="mt-1 text-xl font-bold text-zinc-900 tabular-nums">
                   {selectedRun.overallScore.toFixed(1)}
                 </div>
               </div>
@@ -762,7 +762,7 @@ export function RunsPage({
                       <XAxis dataKey="metricName" tick={{ fontSize: 10 }} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
                       <Tooltip />
-                      <Bar dataKey="avgScore" name="平均分" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="avgScore" name="平均分" fill="#0d9488" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -797,7 +797,7 @@ export function RunsPage({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-indigo-700">
+                        <span className="font-mono font-semibold text-zinc-900">
                           {res.externalId}
                         </span>
                         <ScorePill score={res.caseScore} />
@@ -838,8 +838,8 @@ export function RunsPage({
                             : JSON.stringify(res.expected)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-indigo-50/40 p-2.5">
-                        <div className="mb-1 text-[10px] font-semibold text-indigo-600">
+                      <div className="rounded-lg bg-zinc-50/80 p-2.5">
+                        <div className="mb-1 text-[10px] font-semibold text-zinc-700">
                           被测实际输出 Actual
                         </div>
                         <div className="text-slate-800 break-words">

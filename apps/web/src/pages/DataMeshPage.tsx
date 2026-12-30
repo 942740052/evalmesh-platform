@@ -247,7 +247,7 @@ export function DataMeshPage({
           <>
             <button
               onClick={handleSimulateExternalReport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-900 hover:bg-zinc-200/80"
             >
               <Send className="h-3.5 w-3.5" />
               模拟外部项目 Open API 上报
@@ -319,7 +319,7 @@ export function DataMeshPage({
                       </button>
                     </div>
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-indigo-700">
+                  <div className="mt-1 font-mono text-[11px] text-zinc-900">
                     源表：{s.sourceTable}
                   </div>
                   <p className="mt-1 text-slate-500">{s.description}</p>
@@ -386,11 +386,11 @@ export function DataMeshPage({
                 </div>
               ))}
 
-              <div className="rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-3.5 text-xs">
-                <div className="font-semibold text-indigo-900">
+              <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/80 p-3.5 text-xs">
+                <div className="font-semibold text-zinc-950">
                   离线数仓批量拉取接口 (DolphinScheduler / DataX)
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-indigo-700 break-all">
+                <div className="mt-1 font-mono text-[11px] text-zinc-900 break-all">
                   GET /api/v1/open/metrics/export?since=2026-12-01T00:00:00Z
                 </div>
               </div>
@@ -419,7 +419,7 @@ export function DataMeshPage({
                 {events.map((ev) => (
                   <tr key={ev.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3">
-                      <div className="font-mono font-semibold text-indigo-700">{ev.eventType}</div>
+                      <div className="font-mono font-semibold text-zinc-900">{ev.eventType}</div>
                       <div className="font-mono text-[11px] text-slate-500">{ev.runNo}</div>
                     </td>
                     <td className="px-4 py-3">
@@ -447,7 +447,7 @@ export function DataMeshPage({
                         </button>
                         <button
                           onClick={() => handleRetryEvent(ev.id)}
-                          className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-100 px-2 py-1 text-[11px] font-medium text-zinc-900 hover:bg-zinc-200/80"
                         >
                           <RotateCcw className="h-3 w-3" /> 重推
                         </button>
@@ -464,13 +464,13 @@ export function DataMeshPage({
       {/* Tab 3: Mock Data Middle Platform DWS Warehouse */}
       {subTab === 'warehouse' && (
         <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-100 bg-indigo-50/40 px-5 py-3.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-indigo-900">
-              <Database className="h-4 w-4 text-indigo-600" />
+          <div className="flex items-center justify-between border-b border-slate-100 bg-zinc-50/80 px-5 py-3.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-950">
+              <Database className="h-4 w-4 text-zinc-700" />
               内置仿真数据中台数仓表：
               <span className="font-mono">dws_evalmesh_run_metrics_di</span>
             </div>
-            <span className="text-[11px] text-indigo-700">
+            <span className="text-[11px] text-zinc-900">
               每次评测完成后实时接收标准化宽表行，直接供给 BI 驾驶舱与血缘追踪
             </span>
           </div>
@@ -497,7 +497,7 @@ export function DataMeshPage({
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">
                       <div className="text-slate-700">{row.datasetCode}</div>
-                      <div className="text-indigo-600">{row.lineageSnapshotId}</div>
+                      <div className="text-zinc-700">{row.lineageSnapshotId}</div>
                     </td>
                     <td className="px-4 py-3">
                       <ScorePill score={row.overallScore} />
@@ -513,7 +513,7 @@ export function DataMeshPage({
                     <td className="px-4 py-3">
                       <button
                         onClick={() => setInspectPayload(row.payload)}
-                        className="text-indigo-600 hover:underline font-medium"
+                        className="text-zinc-700 hover:underline font-medium"
                       >
                         查看宽表事件
                       </button>
@@ -578,7 +578,7 @@ export function DataMeshPage({
                           keywords: '',
                         }));
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                      className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
                     >
                       <Sparkles className="h-3 w-3" />
                       沉淀为回归评测用例
@@ -673,7 +673,7 @@ export function DataMeshPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               确认沉淀入库
             </button>
@@ -785,7 +785,7 @@ export function DataMeshPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               确认注册
             </button>

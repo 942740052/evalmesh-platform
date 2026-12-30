@@ -185,7 +185,7 @@ export function MetricsPage({
             </button>
             <button
               onClick={() => setMetricOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
             >
               <Plus className="h-4 w-4" />
               新建指标算子
@@ -197,7 +197,7 @@ export function MetricsPage({
       {/* Metrics Grid */}
       <div className="mb-8">
         <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <Gauge className="h-4 w-4 text-indigo-600" />
+          <Gauge className="h-4 w-4 text-zinc-700" />
           评测指标算子库 ({metrics.length})
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -211,7 +211,7 @@ export function MetricsPage({
                   <h4 className="text-sm font-semibold text-slate-900">{m.name}</h4>
                   <div className="mt-0.5 font-mono text-[11px] text-slate-400">{m.code}</div>
                 </div>
-                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-900">
                   {METRIC_CATEGORY_LABELS[m.category]}
                 </span>
               </div>
@@ -259,7 +259,7 @@ export function MetricsPage({
                   )}
                   <button
                     onClick={() => openEditGate(g)}
-                    className="rounded p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                    className="rounded p-1 text-slate-400 hover:bg-zinc-100 hover:text-zinc-700"
                     title="编辑门禁阈值"
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -418,7 +418,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               保存算子
             </button>
@@ -495,7 +495,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               创建门禁
             </button>
@@ -570,7 +570,7 @@ export function MetricsPage({
               type="checkbox"
               checked={gForm.isDefault}
               onChange={(e) => setGForm({ ...gForm, isDefault: e.target.checked })}
-              className="rounded border-slate-300 text-indigo-600"
+              className="rounded border-slate-300 text-zinc-700"
             />
             设为平台默认质量门禁
           </label>
@@ -584,7 +584,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
             >
               保存阈值
             </button>
