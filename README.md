@@ -1,4 +1,4 @@
-# EvalMesh-衡脉评测中台 (v3.1)
+# EvalMesh-衡脉评测中台 (v3.2)
 
 > **统一多项目质量度量与数据中台双向联动的企业级通用评测中枢**  
 > Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project & Data Middle Platform.
@@ -6,7 +6,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Release](https://img.shields.io/badge/Version-3.1.0-4F46E5)](docs/05-ROADMAP-迭代规划.md)
+[![Release](https://img.shields.io/badge/Version-3.2.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
 
 ---
 
@@ -21,12 +21,12 @@
 
 ---
 
-## v3.1 全类型通用评测中枢 & UI/UX 核心亮点
+## v3.2 通用评测中枢 & 「青瓷雅灰」融合视觉亮点
 
-- **无限项目类型与零改造 REST 接入**：放开项目类型为 8 大通用预设（RAG / LLM / 算法风控 / 业务 API / 数据服务 / 搜索排序 / 工作流 / 通用）+ **任意自定义类型**；默认接入协议升级为 `http-json`，支持直接透传用例 `input` JSON、自定义请求体模板、自定义健康探测 URL 及 `Bearer Token` 新建即加密。
-- **12 大通用与 AI 混合算子**：新增 `numeric_tolerance`（数值误差容限）、`regex_match`（正则格式契约）、`field_assertions`（嵌套路径 `eq/neq/gt/gte/lt/lte/contains/exists` 多字段断言），同一评测用例支持多种算子无冲突混用。
-- **简约高级控制台体验**：全新 `SegmentedControl`（文本问答 / 通用 JSON 双模式用例编辑 + 一键断言模板）、2×3 可视化协议卡片、折叠高级配置、柔和焦点光晕与入场微动画、「发起评测弹窗 → + 注册新项目」无缝闭环。
-- **全生命周期 CRUD 与生产保障**：完整增删改查 + `409 Conflict` 引用/默认/防自停用保护 + 滑动窗口限流（`429`）+ `SIGINT`/`SIGTERM` 优雅停机 + 脱敏 JSON 配置备份 + Vite 智能分包（零 `> 500 kB` 警告）。
+- **幂等增量血缘同步**：上游数据中台同步基于内容逐条 Diff 与 `SHA-256` 确定性快照哈希，无新增/变更样本时保持版本与快照号严格幂等，避免重复点击导致版本膨胀。
+- **无限项目类型与零改造 REST 接入**：8 大通用预设 + **任意自定义类型**；默认 `http-json` 支持 `raw-input` 原始 JSON 透传、`template` 模板插值、自定义健康探测 URL 及 `Bearer Token` 新建即加密。
+- **12 大通用与 AI 混合算子**：覆盖语义 F1、LLM 裁判、拒答溯源、`field_assertions` 嵌套多字段断言、`numeric_tolerance` 数值容限与 `regex_match` 正则契约。
+- **温润融洽的「青瓷雅灰」设计体系**：浅灰瓷画布 + 温润青黛主强调色（`#0F766E`）+ 浅色分屏登录页 + 浅色毛玻璃 Toast，每屏聚焦唯一主操作；数据集清晰展示样本难度分布、关联评测次数与一键发起评测，评测任务列表在 1280px 屏幕零截断、点击整行直达逐条用例报告。
 
 ---
 

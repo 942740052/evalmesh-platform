@@ -189,13 +189,13 @@ export function CommandPalette({
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={item.onSelect}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                    active ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-700 hover:bg-zinc-50'
+                    active ? 'bg-teal-50/75 text-teal-950' : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        active ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-500'
+                        active ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-500'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -203,16 +203,16 @@ export function CommandPalette({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-xs font-semibold">{item.title}</span>
-                        <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500">
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
                           {item.group}
                         </span>
                       </div>
-                      <div className="truncate text-[11px] text-zinc-500">{item.subtitle}</div>
+                      <div className="truncate text-[11px] text-slate-500">{item.subtitle}</div>
                     </div>
                   </div>
                   <ArrowRight
                     className={`h-3.5 w-3.5 shrink-0 ${
-                      active ? 'text-zinc-900' : 'text-zinc-300'
+                      active ? 'text-teal-700' : 'text-slate-300'
                     }`}
                   />
                 </button>

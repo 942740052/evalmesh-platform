@@ -271,7 +271,7 @@ export function DataMeshPage({
             onClick={() => setSubTab(t.id)}
             className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               subTab === t.id
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-teal-50 text-teal-900 ring-1 ring-teal-300/80 shadow-xs'
                 : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -578,9 +578,9 @@ export function DataMeshPage({
                           keywords: '',
                         }));
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-[11px] font-medium text-teal-800 hover:bg-teal-100/80 transition"
                     >
-                      <Sparkles className="h-3 w-3" />
+                      <Sparkles className="h-3 w-3 text-teal-700" />
                       沉淀为回归评测用例
                     </button>
                   )}
@@ -673,7 +673,7 @@ export function DataMeshPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               确认沉淀入库
             </button>
@@ -785,7 +785,7 @@ export function DataMeshPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               确认注册
             </button>

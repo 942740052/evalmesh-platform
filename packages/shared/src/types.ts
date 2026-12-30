@@ -93,6 +93,7 @@ export interface Dataset {
   sourceTable: string | null;
   lineageSnapshotId: string | null;
   caseCount: number;
+  runCount?: number;
   createdAt: string;
   updatedAt: string;
 }

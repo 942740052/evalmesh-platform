@@ -185,7 +185,7 @@ export function MetricsPage({
             </button>
             <button
               onClick={() => setMetricOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
             >
               <Plus className="h-4 w-4" />
               新建指标算子
@@ -418,7 +418,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               保存算子
             </button>
@@ -495,7 +495,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               创建门禁
             </button>
@@ -584,7 +584,7 @@ export function MetricsPage({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               保存阈值
             </button>

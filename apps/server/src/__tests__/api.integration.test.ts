@@ -32,15 +32,28 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     expect(overview.body.data.dataMeshSummary.warehouseRows).toBeGreaterThanOrEqual(5);
   });
 
-  it('syncs dataset from upstream Data Middle Platform and updates lineage snapshot', async () => {
+  it('syncs dataset from upstream Data Middle Platform idempotently without bumping version when unchanged', async () => {
     const syncRes = await request(app).post('/api/v1/datasets/ds_cs_rag_gold/sync');
     expect(syncRes.status).toBe(200);
+    expect(syncRes.body.data.changed).toBe(true);
+    expect(syncRes.body.data.addedCount).toBe(2);
     expect(syncRes.body.data.syncedCount).toBeGreaterThan(0);
     expect(syncRes.body.data.snapshotId).toMatch(/^snap_/);
 
     const dsDetail = await request(app).get('/api/v1/datasets/ds_cs_rag_gold');
     expect(dsDetail.status).toBe(200);
     expect(dsDetail.body.data.lineageSnapshotId).toBe(syncRes.body.data.snapshotId);
+    expect(typeof dsDetail.body.data.runCount).toBe('number');
+
+    // Second sync with identical upstream data must be idempotent (no version bump, no snapshot churn)
+    const secondSync = await request(app).post('/api/v1/datasets/ds_cs_rag_gold/sync');
+    expect(secondSync.status).toBe(200);
+    expect(secondSync.body.data.changed).toBe(false);
+    expect(secondSync.body.data.addedCount).toBe(0);
+    expect(secondSync.body.data.updatedCount).toBe(0);
+    expect(secondSync.body.data.unchangedCount).toBe(2);
+    expect(secondSync.body.data.newVersion).toBe(syncRes.body.data.newVersion);
+    expect(secondSync.body.data.snapshotId).toBe(syncRes.body.data.snapshotId);
   });
 
   it('executes evaluation run via Open API, checks gate verdict, and sinks to DWS warehouse', async () => {
@@ -421,9 +434,9 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
   });
 
   it('supports full v3.0 CRUD lifecycle, deletion guards, alert test, user update, and sanitized backup', async () => {
-    // 0. Health version bumped to 3.1.0
+    // 0. Health version bumped to 3.2.0
     const health = await request(app).get('/api/v1/health');
-    expect(health.body.data.version).toBe('3.1.0');
+    expect(health.body.data.version).toBe('3.2.0');
 
     // 1. Project create & delete
     const projRes = await request(app).post('/api/v1/projects').send({

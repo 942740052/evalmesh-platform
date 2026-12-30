@@ -54,6 +54,7 @@ export function mapDatasetRow(row: Record<string, unknown>): Dataset {
     sourceTable: row.source_table ? String(row.source_table) : null,
     lineageSnapshotId: row.lineage_snapshot_id ? String(row.lineage_snapshot_id) : null,
     caseCount: Number(row.case_count ?? 0),
+    runCount: row.run_count !== undefined ? Number(row.run_count) : undefined,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };

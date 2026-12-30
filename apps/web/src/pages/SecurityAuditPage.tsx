@@ -187,7 +187,7 @@ export function SecurityAuditPage({
             </button>
             <button
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
             >
               <UserPlus className="h-4 w-4" />
               新增成员账号
@@ -208,7 +208,7 @@ export function SecurityAuditPage({
             onClick={() => setSubTab(t.id as typeof subTab)}
             className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               subTab === t.id
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-teal-50 text-teal-900 ring-1 ring-teal-300/80 shadow-xs'
                 : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -228,7 +228,7 @@ export function SecurityAuditPage({
                   key={u.id}
                   className={`rounded-2xl border p-4 text-xs transition ${
                     isCurrent
-                      ? 'border-zinc-900 bg-zinc-50/80 ring-1 ring-zinc-900/10'
+                      ? 'border-teal-600/60 bg-zinc-50/80 ring-1 ring-teal-600/15'
                       : 'border-slate-200/80 bg-white'
                   }`}
                 >
@@ -239,7 +239,7 @@ export function SecurityAuditPage({
                         @{u.username} · {u.department}
                       </div>
                     </div>
-                    <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-800 ring-1 ring-teal-200/70">
                       {USER_ROLE_LABELS[u.role]}
                     </span>
                   </div>
@@ -544,7 +544,7 @@ EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               确认创建
@@ -592,7 +592,7 @@ EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white"
+              className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white"
             >
               确认修改
             </button>

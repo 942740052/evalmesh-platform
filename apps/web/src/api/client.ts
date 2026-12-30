@@ -115,10 +115,16 @@ export const api = {
       `/datasets/${datasetId}/export?format=json`,
     ),
   syncDataset: (datasetId: string) =>
-    request<{ snapshotId: string; syncedCount: number; newVersion: string; syncedAt: string }>(
-      `/datasets/${datasetId}/sync`,
-      { method: 'POST' },
-    ),
+    request<{
+      snapshotId: string;
+      syncedCount: number;
+      addedCount: number;
+      updatedCount: number;
+      unchangedCount: number;
+      changed: boolean;
+      newVersion: string;
+      syncedAt: string;
+    }>(`/datasets/${datasetId}/sync`, { method: 'POST' }),
 
   // Metrics & Gates
   listMetrics: () => request<MetricDefinition[]>('/metrics'),

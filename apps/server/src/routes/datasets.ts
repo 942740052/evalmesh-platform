@@ -20,7 +20,9 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
   router.get('/', (req, res) => {
     const rows = db.sqlite
       .prepare(
-        `SELECT d.*, (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count
+        `SELECT d.*,
+                (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count,
+                (SELECT COUNT(*) FROM eval_runs r WHERE r.dataset_id = d.id) AS run_count
          FROM datasets d
          ORDER BY d.updated_at DESC`,
       )
@@ -32,7 +34,9 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     const id = String(req.params.id);
     const row = db.sqlite
       .prepare(
-        `SELECT d.*, (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count
+        `SELECT d.*,
+                (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count,
+                (SELECT COUNT(*) FROM eval_runs r WHERE r.dataset_id = d.id) AS run_count
          FROM datasets d WHERE d.id = ? OR d.code = ?`,
       )
       .get(id, id) as Record<string, unknown> | undefined;

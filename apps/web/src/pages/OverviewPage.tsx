@@ -131,7 +131,7 @@ export function OverviewPage({
             </button>
             <button
               onClick={() => onNavigate('runs', { action: 'new' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-white/10 hover:bg-zinc-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-white/10 hover:bg-teal-800 transition"
             >
               <Play className="h-3.5 w-3.5" />
               发起评测任务
@@ -152,7 +152,7 @@ export function OverviewPage({
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-500">{card.label}</span>
-                <span className="rounded-lg bg-zinc-100 p-2 text-zinc-600 group-hover:bg-zinc-900 group-hover:text-white transition">
+                <span className="rounded-lg bg-slate-100 p-2 text-slate-600 group-hover:bg-teal-50 group-hover:text-teal-700 transition">
                   <Icon className="h-4 w-4" />
                 </span>
               </div>
@@ -249,40 +249,40 @@ export function OverviewPage({
               <AreaChart data={data.scoreTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                 <defs>
                   <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#18181b" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#18181b" stopOpacity={0.01} />
+                    <stop offset="5%" stopColor="#0f766e" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#0f766e" stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="passGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0d9488" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#0d9488" stopOpacity={0.01} />
+                    <stop offset="5%" stopColor="#64748b" stopOpacity={0.14} />
+                    <stop offset="95%" stopColor="#64748b" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis
                   dataKey="targetVersion"
-                  tick={{ fontSize: 11, fill: '#71717a' }}
+                  tick={{ fontSize: 11, fill: '#64748b' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   domain={[0, 100]}
-                  tick={{ fontSize: 11, fill: '#71717a' }}
+                  tick={{ fontSize: 11, fill: '#64748b' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 10,
-                    border: '1px solid #e4e4e7',
+                    border: '1px solid #e2e8f0',
                     fontSize: 12,
-                    boxShadow: '0 10px 25px -8px rgba(24,24,27,0.1)',
+                    boxShadow: '0 10px 25px -8px rgba(15,23,42,0.1)',
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="overallScore"
                   name="综合得分"
-                  stroke="#18181b"
+                  stroke="#0f766e"
                   strokeWidth={2}
                   fill="url(#scoreGrad)"
                 />
@@ -290,7 +290,7 @@ export function OverviewPage({
                   type="monotone"
                   dataKey="passRate"
                   name="通过率 (%)"
-                  stroke="#0d9488"
+                  stroke="#64748b"
                   strokeWidth={1.8}
                   fill="url(#passGrad)"
                 />

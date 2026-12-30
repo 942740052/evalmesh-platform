@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type {
   DataPlatformWideEvent,
   DataSink,
@@ -94,12 +95,15 @@ export async function syncDatasetFromDataSource(
 ): Promise<{
   snapshotId: string;
   syncedCount: number;
+  addedCount: number;
+  updatedCount: number;
+  unchangedCount: number;
+  changed: boolean;
   newVersion: string;
   syncedAt: string;
 }> {
   const syncedAt = nowIso();
   const dateTag = syncedAt.slice(0, 10).replace(/-/g, '');
-  const snapshotId = `snap_${dateTag}_${Math.floor(100 + Math.random() * 900)}`;
 
   let incomingCases: SyncCandidateCase[] = [];
 
@@ -173,30 +177,97 @@ export async function syncDatasetFromDataSource(
     ];
   }
 
-  const upsertStmt = db.sqlite.prepare(`
+  const selectExistingStmt = db.sqlite.prepare(
+    `SELECT id, input_json, expected_json, context_text, tags_json, difficulty
+     FROM dataset_cases WHERE dataset_id = ? AND external_id = ?`,
+  );
+  const insertStmt = db.sqlite.prepare(`
     INSERT INTO dataset_cases (id, dataset_id, external_id, input_json, expected_json, context_text, tags_json, difficulty, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(dataset_id, external_id) DO UPDATE SET
-      input_json = excluded.input_json,
-      expected_json = excluded.expected_json,
-      context_text = excluded.context_text,
-      tags_json = excluded.tags_json,
-      difficulty = excluded.difficulty
+  `);
+  const updateStmt = db.sqlite.prepare(`
+    UPDATE dataset_cases SET
+      input_json = ?, expected_json = ?, context_text = ?, tags_json = ?, difficulty = ?
+    WHERE id = ?
   `);
 
+  let addedCount = 0;
+  let updatedCount = 0;
+  let unchangedCount = 0;
+
   for (const c of incomingCases) {
-    upsertStmt.run(
-      genId('case'),
-      dataset.id,
-      c.externalId,
-      JSON.stringify(c.input),
-      JSON.stringify(c.expected),
-      c.context,
-      JSON.stringify(c.tags),
-      c.difficulty,
-      syncedAt,
-    );
+    const nextInput = JSON.stringify(c.input);
+    const nextExpected = JSON.stringify(c.expected);
+    const nextTags = JSON.stringify(c.tags);
+    const existing = selectExistingStmt.get(dataset.id, c.externalId) as
+      | {
+          id: string;
+          input_json: string;
+          expected_json: string;
+          context_text: string;
+          tags_json: string;
+          difficulty: string;
+        }
+      | undefined;
+
+    if (!existing) {
+      insertStmt.run(
+        genId('case'),
+        dataset.id,
+        c.externalId,
+        nextInput,
+        nextExpected,
+        c.context,
+        nextTags,
+        c.difficulty,
+        syncedAt,
+      );
+      addedCount++;
+    } else if (
+      existing.input_json !== nextInput ||
+      existing.expected_json !== nextExpected ||
+      String(existing.context_text ?? '') !== c.context ||
+      existing.tags_json !== nextTags ||
+      existing.difficulty !== c.difficulty
+    ) {
+      updateStmt.run(nextInput, nextExpected, c.context, nextTags, c.difficulty, existing.id);
+      updatedCount++;
+    } else {
+      unchangedCount++;
+    }
   }
+
+  db.sqlite
+    .prepare(`UPDATE data_sources SET last_synced_at = ? WHERE id = ?`)
+    .run(syncedAt, source.id);
+
+  // Idempotent guard: if nothing was added or modified and a snapshot already exists, keep version & snapshot stable
+  if (addedCount === 0 && updatedCount === 0 && dataset.lineageSnapshotId) {
+    return {
+      snapshotId: dataset.lineageSnapshotId,
+      syncedCount: incomingCases.length,
+      addedCount: 0,
+      updatedCount: 0,
+      unchangedCount,
+      changed: false,
+      newVersion: dataset.version,
+      syncedAt,
+    };
+  }
+
+  // Deterministic content-addressed snapshot ID based on all cases in this dataset
+  const allRows = db.sqlite
+    .prepare(
+      `SELECT external_id, input_json, expected_json, context_text, tags_json, difficulty
+       FROM dataset_cases WHERE dataset_id = ? ORDER BY external_id ASC`,
+    )
+    .all(dataset.id);
+  const contentHash = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(allRows))
+    .digest('hex')
+    .slice(0, 8);
+  const snapshotId = `snap_${dateTag}_${contentHash}`;
 
   const versionParts = dataset.version.replace(/^v/, '').split('.');
   const patchNum = Number(versionParts[2] ?? 0);
@@ -211,13 +282,13 @@ export async function syncDatasetFromDataSource(
     )
     .run(newVersion, source.platformName, source.sourceTable, snapshotId, syncedAt, dataset.id);
 
-  db.sqlite
-    .prepare(`UPDATE data_sources SET last_synced_at = ? WHERE id = ?`)
-    .run(syncedAt, source.id);
-
   return {
     snapshotId,
     syncedCount: incomingCases.length,
+    addedCount,
+    updatedCount,
+    unchangedCount,
+    changed: true,
     newVersion,
     syncedAt,
   };

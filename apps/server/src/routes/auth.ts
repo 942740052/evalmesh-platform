@@ -36,7 +36,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, {
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',
-      version: '3.1.0',
+      version: '3.2.0',
     });
   });
 
@@ -337,7 +337,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
 
   router.get('/runtime-config', (req, res) => {
     sendSuccess(req, res, {
-      version: '3.1.0',
+      version: '3.2.0',
       dbDriver: process.env.EVALMESH_DB_DRIVER ?? 'sqlite',
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',

@@ -153,8 +153,8 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#fafafa] text-xs text-zinc-500">
-        正在初始化 EvalMesh-衡脉评测中台 v3.1...
+      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] text-xs text-slate-500">
+        正在初始化 EvalMesh-衡脉评测中台 v3.2...
       </div>
     );
   }
@@ -167,24 +167,24 @@ export function App() {
 
   const renderSidebarContent = () => (
     <>
-      <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200/70">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/75">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white shadow-sm ring-1 ring-white/10">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white shadow-xs">
             <Layers className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold tracking-tight text-zinc-950">EvalMesh</span>
-              <span className="rounded bg-zinc-100 px-1 py-0 font-mono text-[10px] font-medium text-zinc-500">
-                v3.1
+              <span className="text-sm font-semibold tracking-tight text-slate-900">EvalMesh</span>
+              <span className="rounded bg-teal-50 px-1.5 py-0 font-mono text-[10px] font-medium text-teal-700">
+                v3.2
               </span>
             </div>
-            <div className="text-[11px] text-zinc-500">衡脉评测中台</div>
+            <div className="text-[11px] text-slate-500">衡脉评测中台</div>
           </div>
         </div>
         <button
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 lg:hidden"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -200,61 +200,63 @@ export function App() {
               onClick={() => handleNavigate(item.key)}
               className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition ${
                 active
-                  ? 'bg-zinc-100/90 text-zinc-950 ring-1 ring-zinc-200/70'
-                  : 'text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900'
+                  ? 'bg-teal-50/80 text-teal-950 ring-1 ring-teal-200/60'
+                  : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               {active && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-zinc-900" />
+                <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-teal-700" />
               )}
-              <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-zinc-900' : 'text-zinc-400'}`} />
+              <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`} />
               <div className="min-w-0">
                 <div
                   className={`truncate text-xs leading-tight ${
-                    active ? 'font-semibold text-zinc-950' : 'font-medium'
+                    active ? 'font-semibold text-teal-950' : 'font-medium'
                   }`}
                 >
                   {item.label}
                 </div>
-                <div className="truncate text-[10px] text-zinc-400">{item.sub}</div>
+                <div className={`truncate text-[10px] ${active ? 'text-teal-700/80' : 'text-slate-400'}`}>
+                  {item.sub}
+                </div>
               </div>
             </button>
           );
         })}
       </nav>
 
-      <div className="border-t border-zinc-200/70 p-3 space-y-2">
+      <div className="border-t border-slate-200/75 p-3 space-y-2">
         {currentUser && (
-          <div className="rounded-xl bg-zinc-50/90 px-3 py-2.5 ring-1 ring-zinc-200/75">
+          <div className="rounded-xl bg-slate-50/90 px-3 py-2.5 ring-1 ring-slate-200/75">
             <button
               onClick={() => handleNavigate('security')}
               className="w-full text-left hover:opacity-80 transition"
             >
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="truncate font-semibold text-zinc-900">
+                <span className="truncate font-semibold text-slate-900">
                   {currentUser.displayName}
                 </span>
-                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 ring-1 ring-zinc-200/80">
+                <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-teal-700 ring-1 ring-teal-200/70">
                   {USER_ROLE_LABELS[currentUser.role]}
                 </span>
               </div>
-              <div className="mt-0.5 text-[10px] text-zinc-400">权限治理、备份与审计</div>
+              <div className="mt-0.5 text-[10px] text-slate-400">权限治理、备份与审计</div>
             </button>
             <button
               onClick={handleLogout}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-200/80 bg-white py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200/80 bg-white py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
             >
               <LogOut className="h-3 w-3" />
               退出登录
             </button>
           </div>
         )}
-        <div className="rounded-xl bg-zinc-50/90 px-3 py-2 ring-1 ring-zinc-200/75">
-          <div className="flex items-center gap-2 text-[11px] font-medium text-zinc-800">
+        <div className="rounded-xl bg-slate-50/90 px-3 py-2 ring-1 ring-slate-200/75">
+          <div className="flex items-center gap-2 text-[11px] font-medium text-slate-800">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             通用评测与数据中枢运行中
           </div>
-          <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-400">
+          <p className="mt-0.5 text-[10px] leading-relaxed text-slate-400">
             多协议接入 · 通用算子 · 双向闭环
           </p>
         </div>
@@ -263,21 +265,21 @@ export function App() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#fafafa] text-zinc-900">
-      {/* Desktop Minimalist Light Sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex h-screen w-60 shrink-0 flex-col border-r border-zinc-200/80 bg-white text-zinc-700">
+    <div className="flex min-h-screen bg-[#f8fafc] text-slate-900">
+      {/* Desktop Harmonious Light Sidebar */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex h-screen w-60 shrink-0 flex-col border-r border-slate-200/80 bg-white text-slate-700">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 flex lg:hidden bg-zinc-950/35 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex lg:hidden bg-slate-950/30 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
         >
-          <aside className="flex h-full w-64 flex-col border-r border-zinc-200 bg-white text-zinc-700 shadow-2xl">
+          <aside className="flex h-full w-64 flex-col border-r border-slate-200 bg-white text-slate-700 shadow-2xl">
             {renderSidebarContent()}
           </aside>
         </div>
@@ -286,20 +288,20 @@ export function App() {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Global Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-zinc-200/70 bg-white/80 px-4 backdrop-blur-md lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200/75 bg-white/85 px-4 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-100 lg:hidden"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
               aria-label="打开菜单"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 truncate">
-              <span className="hidden text-xs font-medium text-zinc-400 sm:inline">EvalMesh</span>
-              <span className="hidden text-zinc-300 sm:inline">/</span>
-              <span className="truncate text-sm font-semibold text-zinc-900">{activeNav.label}</span>
-              <span className="hidden rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 md:inline">
+              <span className="hidden text-xs font-medium text-slate-400 sm:inline">EvalMesh</span>
+              <span className="hidden text-slate-300 sm:inline">/</span>
+              <span className="truncate text-sm font-semibold text-slate-900">{activeNav.label}</span>
+              <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 md:inline">
                 {activeNav.sub}
               </span>
             </div>
@@ -308,25 +310,25 @@ export function App() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-200/90 bg-zinc-50/70 px-2.5 py-1.5 text-xs text-zinc-500 hover:border-zinc-300 hover:bg-white hover:text-zinc-800 transition"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200/90 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-500 hover:border-teal-300 hover:bg-white hover:text-slate-800 transition"
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">快捷搜索...</span>
-              <kbd className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 ring-1 ring-zinc-200/90 sm:inline">
+              <kbd className="hidden rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 ring-1 ring-slate-200/90 sm:inline">
                 Ctrl K
               </kbd>
             </button>
             <button
               onClick={() => handleNavigate('runs', { action: 'new' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-white/10 hover:bg-zinc-800 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100/80 transition"
             >
-              <Play className="h-3 w-3" />
+              <Play className="h-3 w-3 text-teal-700" />
               <span className="hidden sm:inline">发起评测</span>
             </button>
             {currentUser && (
               <button
                 onClick={() => handleNavigate('security')}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-200/70 transition"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200/70 transition"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 {currentUser.displayName}
@@ -346,12 +348,15 @@ export function App() {
                 onToast={showToast}
               />
             )}
-            {activeTab === 'datasets' && <DatasetsPage onToast={showToast} />}
+            {activeTab === 'datasets' && (
+              <DatasetsPage onNavigate={handleNavigate} onToast={showToast} />
+            )}
             {activeTab === 'metrics' && <MetricsPage onToast={showToast} />}
             {activeTab === 'runs' && (
               <RunsPage
-                key={`${navPayload?.runId ?? ''}-${navPayload?.action === 'new' ? navNonce : 'list'}`}
+                key={`${navPayload?.runId ?? ''}-${navPayload?.datasetId ?? ''}-${navPayload?.action === 'new' ? navNonce : 'list'}`}
                 initialRunId={navPayload?.runId}
+                initialDatasetId={navPayload?.datasetId}
                 openNewOnMount={navPayload?.action === 'new'}
                 onNavigate={handleNavigate}
                 onToast={showToast}
@@ -378,24 +383,24 @@ export function App() {
         onNavigate={handleNavigate}
       />
 
-      {/* Enhanced Toast Notification */}
+      {/* Airy Frosted Light Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-start gap-2.5 rounded-xl px-4 py-3 text-xs font-medium text-white shadow-2xl transition ${
+          className={`fixed bottom-5 right-5 z-50 flex max-w-md items-start gap-2.5 rounded-xl px-4 py-3 text-xs font-medium shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] backdrop-blur-md transition ${
             toast.tone === 'error'
-              ? 'bg-rose-600 ring-1 ring-rose-400/50'
-              : 'bg-zinc-900 ring-1 ring-white/10'
+              ? 'border border-rose-200 bg-rose-50/95 text-rose-800'
+              : 'border border-slate-200/90 bg-white/95 text-slate-800'
           }`}
         >
           {toast.tone === 'error' ? (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-100" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
           ) : (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
           )}
           <span className="leading-relaxed">{toast.msg}</span>
           <button
             onClick={() => setToast(null)}
-            className="ml-1 shrink-0 rounded p-0.5 text-white/70 hover:bg-white/10 hover:text-white"
+            className="ml-1 shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="关闭提示"
           >
             <X className="h-3.5 w-3.5" />

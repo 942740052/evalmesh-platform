@@ -233,17 +233,17 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white/80 px-6 py-12 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 ring-1 ring-zinc-200/80">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/80 px-6 py-12 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-200/70">
         <Icon className="h-5 w-5" />
       </div>
-      <h3 className="mt-4 text-sm font-semibold text-zinc-900">{title}</h3>
-      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-500">{description}</p>
+      <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">{description}</p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-zinc-800 transition"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(15,118,110,0.2)] hover:bg-teal-800 transition"
         >
           {actionLabel}
         </button>
@@ -328,7 +328,7 @@ export function SegmentedControl<T extends string>({
             {opt.badge !== undefined && (
               <span
                 className={`rounded-full px-1.5 py-0 text-[10px] tabular-nums ${
-                  active ? 'bg-zinc-100 text-zinc-800' : 'bg-zinc-200/70 text-zinc-500'
+                  active ? 'bg-teal-50 text-teal-700' : 'bg-slate-200/70 text-slate-500'
                 }`}
               >
                 {opt.badge}

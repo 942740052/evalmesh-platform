@@ -10,7 +10,7 @@
   }
 
   body {
-    @apply bg-[#fafafa] text-zinc-900 selection:bg-zinc-200 selection:text-zinc-950;
+    @apply bg-[#f8fafc] text-slate-900 selection:bg-teal-100 selection:text-teal-950;
   }
 
   input,
@@ -23,8 +23,8 @@
   select:focus,
   textarea:focus {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
-    border-color: rgb(24, 24, 27);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    border-color: rgb(15, 118, 110);
   }
 }
 
@@ -33,7 +33,7 @@
 }
 
 .bg-dot-grid {
-  background-image: radial-gradient(rgba(161, 161, 170, 0.35) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.32) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -57,7 +57,7 @@
   }
 }
 
-/* Subtle minimalist scrollbars */
+/* Subtle refined scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -66,9 +66,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.38);
+  background: rgba(148, 163, 184, 0.38);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(113, 113, 122, 0.6);
+  background: rgba(100, 116, 139, 0.6);
 }

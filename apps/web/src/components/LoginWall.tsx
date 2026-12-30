@@ -56,19 +56,19 @@ export function LoginWall({
   };
 
   return (
-    <div className="grid min-h-screen bg-[#fafafa] text-zinc-900 lg:grid-cols-12">
+    <div className="grid min-h-screen bg-[#f8fafc] text-slate-900 lg:grid-cols-12">
       {/* Left Architectural Brand Column */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-zinc-200/80 bg-[#f4f4f5] p-12 lg:col-span-5 lg:flex">
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-slate-200/80 bg-[#f1f5f9] p-12 lg:col-span-5 lg:flex">
         <div className="bg-dot-grid pointer-events-none absolute inset-0 opacity-60" />
 
         <div className="relative flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm ring-1 ring-white/10">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
             <Layers className="h-4.5 w-4.5" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-base font-semibold tracking-tight text-zinc-950">EvalMesh</span>
-            <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-600 ring-1 ring-zinc-200/80">
-              v3.1
+            <span className="text-base font-semibold tracking-tight text-slate-900">EvalMesh</span>
+            <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-teal-700 ring-1 ring-teal-200/80">
+              v3.2
             </span>
           </div>
         </div>
@@ -117,14 +117,14 @@ export function LoginWall({
         <div className="w-full max-w-[400px]">
           {/* Mobile Brand Header */}
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white">
               <Layers className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold tracking-tight text-zinc-950">
+            <span className="text-sm font-semibold tracking-tight text-slate-900">
               EvalMesh · 衡脉评测中台
             </span>
-            <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600">
-              v3.1
+            <span className="rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-700">
+              v3.2
             </span>
           </div>
 
@@ -176,7 +176,7 @@ export function LoginWall({
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 py-2.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] ring-1 ring-inset ring-white/10 transition hover:bg-zinc-800 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 py-2.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(15,118,110,0.2)] transition hover:bg-teal-800 disabled:opacity-60"
               >
                 {loading ? '正在验证身份...' : '安全登录控制台'}
                 {!loading && <ArrowRight className="h-4 w-4" />}

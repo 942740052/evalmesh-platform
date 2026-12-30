@@ -46,11 +46,13 @@ import {
 
 export function RunsPage({
   initialRunId,
+  initialDatasetId,
   openNewOnMount,
   onNavigate,
   onToast,
 }: {
   initialRunId?: string;
+  initialDatasetId?: string;
   openNewOnMount?: boolean;
   onNavigate?: (tab: string, payload?: Record<string, string>) => void;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
@@ -109,7 +111,7 @@ export function RunsPage({
       setRunForm((prev) => ({
         ...prev,
         projectId: prev.projectId || p[0]?.id || '',
-        datasetId: prev.datasetId || d[0]?.id || '',
+        datasetId: initialDatasetId || prev.datasetId || d[0]?.id || '',
         gateId: prev.gateId || g.find((x) => x.isDefault)?.id || g[0]?.id || '',
       }));
     } catch (err) {
@@ -260,7 +262,7 @@ export function RunsPage({
             </button>
             <button
               onClick={() => setNewOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800"
             >
               <Play className="h-3.5 w-3.5" />
               发起新评测任务
@@ -307,21 +309,18 @@ export function RunsPage({
           onAction={() => setNewOpen(true)}
         />
       ) : (
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50/90 text-slate-500">
               <tr>
                 <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">任务编号</th>
-                <th className="px-3 py-2.5 font-medium">项目 / 版本</th>
-                <th className="px-3 py-2.5 font-medium">数据集 / 血缘</th>
-                <th className="px-3 py-2.5 font-medium">执行状态 / 进度</th>
-                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">得分</th>
-                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">通过率</th>
-                <th className="px-3 py-2.5 font-medium whitespace-nowrap">Avg / P95</th>
-                <th className="px-3 py-2.5 font-medium whitespace-nowrap">门禁裁决</th>
-                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">来源</th>
-                <th className="px-3 py-2.5 font-medium whitespace-nowrap">操作</th>
+                <th className="px-3 py-2.5 font-medium">项目 / 版本 · 数据集</th>
+                <th className="px-3 py-2.5 font-medium whitespace-nowrap">进度与条数</th>
+                <th className="px-3 py-2.5 font-medium whitespace-nowrap">得分 / 通过率</th>
+                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">Avg / P95</th>
+                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">门禁</th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap text-right">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -332,24 +331,41 @@ export function RunsPage({
                     ? Math.min(100, Math.round((run.completedCases / run.totalCases) * 100))
                     : 0;
                 return (
-                <tr key={run.id} className="hover:bg-slate-50/70 transition">
-                  <td className="px-5 py-3 font-mono font-semibold text-zinc-900 whitespace-nowrap">
-                    {run.runNo}
+                <tr
+                  key={run.id}
+                  onClick={() => openRunDetail(run.id)}
+                  className="cursor-pointer hover:bg-teal-50/30 transition"
+                >
+                  <td className="px-3.5 py-3 whitespace-nowrap">
+                    <div className="font-mono text-[11px] font-semibold text-teal-800">
+                      {run.runNo}
+                    </div>
+                    <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0 font-mono text-[10px] text-slate-500">
+                      {run.triggerSource}
+                    </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{run.projectName}</div>
-                    <div className="font-mono text-[11px] text-slate-500">{run.targetVersion}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="text-slate-700">{run.datasetName}</div>
-                    <div className="font-mono text-[11px] text-slate-400">
-                      {run.lineageSnapshotId ?? run.datasetVersion}
+                  <td className="px-3 py-3 max-w-[240px]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate font-medium text-slate-900" title={run.projectName}>
+                        {run.projectName}
+                      </span>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0 font-mono text-[10px] text-slate-600">
+                        {run.targetVersion}
+                      </span>
+                    </div>
+                    <div
+                      className="mt-0.5 truncate text-[11px] text-slate-500"
+                      title={`${run.datasetName} (${run.lineageSnapshotId ?? run.datasetVersion})`}
+                    >
+                      {run.datasetName}
                     </div>
                   </td>
-                  <td className="px-4 py-3 min-w-[130px]">
+                  <td className="px-3 py-3 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <RunStatusBadge status={run.status} />
-                      <span className="text-[10px] text-slate-500 tabular-nums">{pct}%</span>
+                      <span className="text-[11px] font-medium text-slate-600 tabular-nums">
+                        {run.completedCases}/{run.totalCases} 条
+                      </span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
                       <div
@@ -358,39 +374,40 @@ export function RunsPage({
                             ? 'bg-teal-600 animate-pulse'
                             : run.status === 'FAILED'
                               ? 'bg-rose-500'
-                              : 'bg-emerald-500'
+                              : 'bg-teal-600'
                         }`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
+                  </td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <ScorePill score={run.overallScore} />
+                      <span className="tabular-nums text-slate-700 font-medium">
+                        {run.passRate.toFixed(0)}%
+                      </span>
+                    </div>
                     <div className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
-                      {run.completedCases}/{run.totalCases} 条
+                      通过 {run.passedCases}/{run.totalCases} 条
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <ScorePill score={run.overallScore} />
+                  <td className="px-2.5 py-3 tabular-nums text-[11px] text-slate-600 whitespace-nowrap">
+                    <div>{run.avgLatencyMs}ms</div>
+                    <div className="text-[10px] text-slate-400">P95 {run.p95LatencyMs}ms</div>
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-slate-700">
-                    {run.passRate.toFixed(1)}%
-                  </td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600 whitespace-nowrap">
-                    {run.avgLatencyMs} / {run.p95LatencyMs} ms
-                  </td>
-                  <td className="px-4 py-3">
+                  <td className="px-2.5 py-3 whitespace-nowrap">
                     <VerdictBadge verdict={run.gateVerdict} />
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">
-                      {run.triggerSource}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5">
+                  <td
+                    className="px-3.5 py-3 text-right whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="inline-flex items-center gap-1">
                       <button
                         onClick={() => openRunDetail(run.id)}
-                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-100 px-2.5 py-1 text-[11px] font-medium text-zinc-900 hover:bg-zinc-200/80"
+                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-teal-200/90 bg-teal-50/70 px-2.5 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-100/80 transition"
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye className="h-3 w-3" />
                         报告
                       </button>
                       {isActive ? (
@@ -405,7 +422,7 @@ export function RunsPage({
                       ) : (
                         <button
                           onClick={() => handleRerun(run)}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-zinc-200 hover:bg-zinc-100 hover:text-zinc-900"
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-teal-300 hover:bg-teal-50/60 hover:text-teal-800"
                           title="一键重跑该配置"
                         >
                           <RotateCw className="h-3.5 w-3.5" />
@@ -585,7 +602,7 @@ export function RunsPage({
                     onClick={() => toggleMetric(m.code)}
                     className={`rounded-xl border p-2.5 text-left transition ${
                       checked
-                        ? 'border-zinc-900 bg-zinc-100/80 text-zinc-950'
+                        ? 'border-teal-600/60 bg-zinc-100/80 text-zinc-950'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -636,7 +653,7 @@ export function RunsPage({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
             >
               <Play className="h-3.5 w-3.5" />
               {submitting ? '正在提交...' : '异步发起评测'}
