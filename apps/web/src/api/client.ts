@@ -53,7 +53,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
 
-  const json = (await res.json()) as ApiResponse<T>;
+  const rawText = await res.text();
+  let json: ApiResponse<T> | null = null;
+  try {
+    json = JSON.parse(rawText) as ApiResponse<T>;
+  } catch {
+    if (!res.ok) {
+      throw new Error(`服务网关响应异常 (HTTP ${res.status})`);
+    }
+    throw new Error('接口返回了非 JSON 格式响应');
+  }
+
   if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/open/')) {
     setStoredAuthToken(null);
     if (typeof window !== 'undefined') {

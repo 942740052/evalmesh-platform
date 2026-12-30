@@ -6,6 +6,7 @@ import type {
   QualityGate,
 } from '@evalmesh/shared';
 import { round2 } from '../utils/id.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 export interface EvalCaseContext {
   input: Record<string, unknown>;
@@ -360,13 +361,30 @@ export function evaluateMetric(metric: MetricDefinition, ctx: EvalCaseContext): 
         reason = '未提供正则 pattern 参数';
         break;
       }
+      if (pattern.length > 256) {
+        score = 0;
+        reason = '安全拦截 (ReDoS)：正则表达式长度超过 256 字符上限';
+        break;
+      }
+      if (!/^[gimsuy]*$/.test(flags)) {
+        score = 0;
+        reason = `非法的正则标志位：${flags}`;
+        break;
+      }
+      // Reject classic catastrophic backtracking patterns such as (a+)+, (a*)*, (a|aa)+
+      if (/\([^)]*[+*][^)]*\)[+*?{]/.test(pattern)) {
+        score = 0;
+        reason = '安全拦截 (ReDoS)：检测到嵌套量词高危正则，已拒绝执行';
+        break;
+      }
+      const boundedStr = targetStr.length > 8192 ? targetStr.slice(0, 8192) : targetStr;
       try {
         const re = new RegExp(pattern, flags);
-        const matched = re.test(targetStr);
+        const matched = re.test(boundedStr);
         score = matched ? 100 : 0;
         reason = matched
           ? `满足正则契约 /${pattern}/${flags}`
-          : `未匹配正则 /${pattern}/${flags}（实测值：${targetStr.slice(0, 48)}）`;
+          : `未匹配正则 /${pattern}/${flags}（实测值：${boundedStr.slice(0, 48)}）`;
       } catch (err) {
         score = 0;
         reason = `正则表达式非法：${err instanceof Error ? err.message : pattern}`;
@@ -566,6 +584,7 @@ export async function evaluateMetricAsync(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
+    assertSafeOutboundUrl(endpointUrl);
     const res = await fetch(endpointUrl, {
       method: 'POST',
       headers: {

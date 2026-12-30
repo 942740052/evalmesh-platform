@@ -20,8 +20,10 @@ import type {
   MockDataPlatformRecord,
   Project,
   TelemetryTrace,
+  UserAccount,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
+import { canManageDataMesh } from '../utils/rbac';
 import {
   ConfirmDialog,
   Modal,
@@ -33,10 +35,13 @@ import {
 } from '../components/ui';
 
 export function DataMeshPage({
+  currentUser,
   onToast,
 }: {
+  currentUser?: UserAccount | null;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
+  const canManageMesh = canManageDataMesh(currentUser);
   const [subTab, setSubTab] = useState<'channels' | 'outbox' | 'warehouse' | 'telemetry'>(
     'channels',
   );
@@ -293,7 +298,9 @@ export function DataMeshPage({
               </div>
               <button
                 onClick={() => setSourceModal(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                disabled={!canManageMesh}
+                title={canManageMesh ? '注册上游数据源' : '仅管理员或数据中台工程师可配置数据源'}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus className="h-3.5 w-3.5" /> 注册数据源
               </button>
@@ -342,7 +349,9 @@ export function DataMeshPage({
               </div>
               <button
                 onClick={() => setSinkModal(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                disabled={!canManageMesh}
+                title={canManageMesh ? '新增下游回流通道' : '仅管理员或数据中台工程师可配置回流通道'}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus className="h-3.5 w-3.5" /> 新增回流通道
               </button>

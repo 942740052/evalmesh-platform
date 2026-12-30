@@ -13,7 +13,18 @@ declare global {
   }
 }
 
-const TOKEN_SECRET = process.env.EVALMESH_JWT_SECRET ?? 'evalmesh-dev-secret-change-in-prod-2026';
+const DEFAULT_DEV_TOKEN_SECRET = 'evalmesh-dev-secret-change-in-prod-2026';
+
+export function getTokenSecret(): string {
+  return process.env.EVALMESH_JWT_SECRET?.trim() || DEFAULT_DEV_TOKEN_SECRET;
+}
+
+export function isUsingDefaultSecrets(): boolean {
+  return (
+    !process.env.EVALMESH_JWT_SECRET?.trim() ||
+    process.env.EVALMESH_JWT_SECRET.trim() === DEFAULT_DEV_TOKEN_SECRET
+  );
+}
 
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   admin: [
@@ -27,9 +38,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'user:manage',
     'audit:read',
   ],
-  engineer: ['run:execute', 'dataset:read', 'compare:read', 'telemetry:promote', 'audit:read'],
-  qa: ['dataset:manage', 'metric:manage', 'run:execute', 'governance:manage', 'audit:read'],
-  data_eng: ['dataset:manage', 'datamesh:manage', 'audit:read'],
+  engineer: ['run:execute', 'dataset:read', 'compare:read', 'telemetry:promote'],
+  qa: ['dataset:manage', 'metric:manage', 'run:execute', 'governance:manage', 'telemetry:promote'],
+  data_eng: ['dataset:manage', 'datamesh:manage', 'telemetry:promote'],
 };
 
 export function hashPassword(password: string): string {
@@ -56,7 +67,7 @@ export function signAuthToken(user: UserAccount): string {
       exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
     }),
   ).toString('base64url');
-  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', getTokenSecret()).update(payload).digest('base64url');
   return `emtok.${payload}.${sig}`;
 }
 
@@ -67,7 +78,7 @@ export function verifyAuthToken(
   if (parts.length !== 3 || parts[0] !== 'emtok') return null;
   const [, payload, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', getTokenSecret())
     .update(payload)
     .digest('base64url');
   const sigBuf = Buffer.from(sig);

@@ -15,6 +15,7 @@ import {
 } from '../engine/governance.js';
 import { createAndExecuteRun } from '../engine/runner.js';
 import { genId, nowIso } from '../utils/id.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 export function createGovernanceRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -32,7 +33,7 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, rows.map(mapScheduleRow));
   });
 
-  router.post('/schedules', validateBody(createScheduleSchema), (req, res, next) => {
+  router.post('/schedules', requireRole('admin', 'qa'), validateBody(createScheduleSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createScheduleSchema.parse>;
     const gateId =
       body.gateId ||
@@ -84,7 +85,7 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, mapScheduleRow(created), 201);
   });
 
-  router.patch('/schedules/:id/toggle', (req, res, next) => {
+  router.patch('/schedules/:id/toggle', requireRole('admin', 'qa'), (req, res, next) => {
     const id = String(req.params.id);
     const row = db.sqlite
       .prepare(`SELECT id, enabled FROM eval_schedules WHERE id = ?`)
@@ -98,7 +99,7 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { id, enabled: Boolean(nextEnabled) });
   });
 
-  router.post('/schedules/:id/trigger', async (req, res, next) => {
+  router.post('/schedules/:id/trigger', requireRole('admin', 'qa'), async (req, res, next) => {
     try {
       const id = String(req.params.id);
       const row = db.sqlite
@@ -149,8 +150,22 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, rows.map(mapAlertChannelRow));
   });
 
-  router.post('/alerts/channels', validateBody(createAlertChannelSchema), (req, res) => {
+  router.post('/alerts/channels', requireRole('admin', 'qa'), validateBody(createAlertChannelSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createAlertChannelSchema.parse>;
+    try {
+      assertSafeOutboundUrl(body.webhookUrl, {
+        allowMockSchemes: body.channelType === 'mock-im',
+      });
+    } catch (err) {
+      next(
+        new AppError(
+          400,
+          ERROR_CODES.VALIDATION_ERROR,
+          err instanceof Error ? err.message : '非法 Webhook URL',
+        ),
+      );
+      return;
+    }
     const id = genId('alch');
     const now = nowIso();
     db.sqlite
@@ -173,7 +188,7 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, mapAlertChannelRow(created), 201);
   });
 
-  router.patch('/alerts/channels/:id/toggle', (req, res, next) => {
+  router.patch('/alerts/channels/:id/toggle', requireRole('admin', 'qa'), (req, res, next) => {
     const id = String(req.params.id);
     const row = db.sqlite
       .prepare(`SELECT id, enabled FROM alert_channels WHERE id = ?`)
@@ -187,7 +202,7 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { id, enabled: Boolean(nextEnabled) });
   });
 
-  router.post('/alerts/channels/:id/test', async (req, res, next) => {
+  router.post('/alerts/channels/:id/test', requireRole('admin', 'qa'), async (req, res, next) => {
     try {
       const id = String(req.params.id);
       const row = db.sqlite

@@ -1,5 +1,6 @@
 import type { DatasetCase, Project } from '@evalmesh/shared';
 import { decryptAdapterHeaders } from '../utils/crypto.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 export interface TargetInvocationResult {
   output: Record<string, unknown>;
@@ -236,6 +237,8 @@ export async function invokeProjectTarget(
     return invokeEdpMetricsAdapter(project, testCase);
   }
 
+  assertSafeOutboundUrl(project.endpointUrl);
+
   const timeoutMs = project.adapterConfig.timeoutMs ?? 15000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -398,6 +401,8 @@ export async function pingProjectTarget(project: Project): Promise<{
       method = 'GET';
     }
 
+    assertSafeOutboundUrl(probeUrl);
+
     const res = await fetch(probeUrl, {
       method,
       headers: decryptAdapterHeaders(project.adapterConfig.headers),
@@ -440,6 +445,10 @@ async function invokeKbaSseAdapter(
   project: Project,
   testCase: DatasetCase,
 ): Promise<TargetInvocationResult> {
+  assertSafeOutboundUrl(project.endpointUrl);
+  if (project.adapterConfig.authUrl) {
+    assertSafeOutboundUrl(project.adapterConfig.authUrl);
+  }
   const timeoutMs = project.adapterConfig.timeoutMs ?? 30000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -557,6 +566,7 @@ async function invokeEdpMetricsAdapter(
   project: Project,
   testCase: DatasetCase,
 ): Promise<TargetInvocationResult> {
+  assertSafeOutboundUrl(project.endpointUrl);
   const timeoutMs = project.adapterConfig.timeoutMs ?? 10000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

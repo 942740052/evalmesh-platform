@@ -9,15 +9,20 @@ import {
   type MetricCategory,
   type MetricDefinition,
   type QualityGate,
+  type UserAccount,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
+import { canManageMetrics } from '../utils/rbac';
 import { ConfirmDialog, Modal, PageHeader } from '../components/ui';
 
 export function MetricsPage({
+  currentUser,
   onToast,
 }: {
+  currentUser?: UserAccount | null;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
+  const canEdit = canManageMetrics(currentUser);
   const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
   const [gates, setGates] = useState<QualityGate[]>([]);
   const [metricOpen, setMetricOpen] = useState(false);
@@ -178,14 +183,18 @@ export function MetricsPage({
           <>
             <button
               onClick={() => setGateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              disabled={!canEdit}
+              title={canEdit ? '新建质量门禁' : '仅平台管理员或质量负责人 (QA) 可配置门禁'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
               新建质量门禁
             </button>
             <button
               onClick={() => setMetricOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              disabled={!canEdit}
+              title={canEdit ? '新建指标算子' : '仅平台管理员或质量负责人 (QA) 可新建指标'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Plus className="h-4 w-4" />
               新建指标算子

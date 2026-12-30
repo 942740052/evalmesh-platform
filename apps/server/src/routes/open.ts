@@ -8,8 +8,10 @@ import {
 } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
+import { verifyAuthToken } from '../middleware/auth.js';
 import { createAndExecuteRun, getRunById } from '../engine/runner.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { escapeCsvCell } from '../utils/url-guard.js';
 
 export function createOpenApiRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -35,7 +37,40 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
    * Batch export endpoint for Data Middle Platform offline ETL / DolphinScheduler / DataX / EDP S3 Manifest pulling.
    * Supports `?format=json` (default), `?format=edp-csv`, and `?format=edp-manifest` (SHA-256 + partition metadata).
    */
-  router.get('/metrics/export', (req, res) => {
+  router.get('/metrics/export', (req, res, next) => {
+    // Under strict auth mode, require either a valid X-EvalMesh-Key, Bearer token, or EVALMESH_EXPORT_KEY
+    if (process.env.EVALMESH_REQUIRE_AUTH === 'true') {
+      const apiKey = req.header('x-evalmesh-key');
+      const authHeader = req.header('authorization');
+      const exportKey = process.env.EVALMESH_EXPORT_KEY?.trim();
+
+      let authorized = false;
+      if (apiKey) {
+        if (exportKey && apiKey === exportKey) {
+          authorized = true;
+        } else {
+          const proj = db.sqlite
+            .prepare(`SELECT id FROM projects WHERE api_key = ? AND status = 'ACTIVE'`)
+            .get(apiKey);
+          if (proj) authorized = true;
+        }
+      }
+      if (!authorized && authHeader?.startsWith('Bearer ')) {
+        const verified = verifyAuthToken(authHeader.slice(7).trim());
+        if (verified) authorized = true;
+      }
+      if (!authorized) {
+        next(
+          new AppError(
+            401,
+            ERROR_CODES.UNAUTHORIZED,
+            '严格认证模式下导出指标宽表需提供有效 X-EvalMesh-Key 或 Bearer 令牌',
+          ),
+        );
+        return;
+      }
+    }
+
     const since = typeof req.query.since === 'string' ? req.query.since : '1970-01-01T00:00:00.000Z';
     const format = typeof req.query.format === 'string' ? req.query.format : 'json';
     const rows = db.sqlite
@@ -66,7 +101,9 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
           ev.evaluation?.passRate ?? 0,
           ev.evaluation?.p95LatencyMs ?? 0,
           ev.evaluation?.gateVerdict ?? '',
-        ].join(',');
+        ]
+          .map(escapeCsvCell)
+          .join(',');
       });
       const csvContent = [header, ...csvLines].join('\n') + '\n';
 
@@ -139,7 +176,7 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
   });
 
   router.get('/runs/:runId', (req, res, next) => {
-    const run = getRunById(db, req.params.runId);
+    const run = getRunById(db, String(req.params.runId));
     if (!run || run.projectId !== req.openProject!.id) {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测任务不存在或无权访问'));
       return;

@@ -10,6 +10,7 @@ import type {
 } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 interface SyncCandidateCase {
   externalId: string;
@@ -108,6 +109,7 @@ export async function syncDatasetFromDataSource(
   let incomingCases: SyncCandidateCase[] = [];
 
   if (source.connectorType === 'edp-api-pull' && source.endpointUrl.startsWith('http')) {
+    assertSafeOutboundUrl(source.endpointUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
@@ -149,6 +151,7 @@ export async function syncDatasetFromDataSource(
       clearTimeout(timer);
     }
   } else if (source.connectorType === 'http-pull' && source.endpointUrl.startsWith('http')) {
+    assertSafeOutboundUrl(source.endpointUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
@@ -379,6 +382,7 @@ async function deliverSingleSinkEvent(
     }
 
     // Real HTTP Webhook sink
+    assertSafeOutboundUrl(sink.endpointUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {

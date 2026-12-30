@@ -171,6 +171,9 @@ export async function createAndExecuteRun(db: EvalMeshDB, input: CreateRunInput)
     .get(input.projectId) as Record<string, unknown> | undefined;
   if (!projRow) throw new Error('指定接入项目不存在');
   const project = mapProjectRow(projRow);
+  if (project.status !== 'ACTIVE') {
+    throw new Error(`项目「${project.name}」当前已暂停接入，请先恢复后再发起评测`);
+  }
 
   const dsRow = db.sqlite
     .prepare(
@@ -218,10 +221,24 @@ export async function createAndExecuteRun(db: EvalMeshDB, input: CreateRunInput)
   }
   const metrics = metricRows.map(mapMetricRow);
 
-  const countRow = db.sqlite.prepare(`SELECT COUNT(*) AS cnt FROM eval_runs`).get() as { cnt: number };
-  const runId = genId('run');
-  const runNo = genRunNo(Number(countRow.cnt) + 1);
   const createdAt = nowIso();
+  const todayPrefix = `EVAL-${createdAt.slice(0, 10).replace(/-/g, '')}-`;
+  const latestToday = db.sqlite
+    .prepare(`SELECT run_no FROM eval_runs WHERE run_no LIKE ? ORDER BY run_no DESC LIMIT 1`)
+    .get(`${todayPrefix}%`) as { run_no: string } | undefined;
+  let nextSeq = 1;
+  if (latestToday?.run_no) {
+    const tail = Number(latestToday.run_no.slice(todayPrefix.length));
+    if (Number.isFinite(tail) && tail >= 1) {
+      nextSeq = tail + 1;
+    }
+  }
+  const runId = genId('run');
+  let runNo = genRunNo(nextSeq);
+  while (db.sqlite.prepare(`SELECT 1 FROM eval_runs WHERE run_no = ?`).get(runNo)) {
+    nextSeq++;
+    runNo = genRunNo(nextSeq);
+  }
 
   db.sqlite
     .prepare(
@@ -411,6 +428,12 @@ async function runEvaluationJob(
           `UPDATE eval_runs SET status = 'FAILED', error_message = ?, finished_at = ? WHERE id = ?`,
         )
         .run('用户手动取消评测任务', nowIso(), runId);
+      return;
+    }
+
+    // Verify run wasn't deleted concurrently while in flight
+    const stillExists = db.sqlite.prepare(`SELECT id FROM eval_runs WHERE id = ?`).get(runId);
+    if (!stillExists) {
       return;
     }
 

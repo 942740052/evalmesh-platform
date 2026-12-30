@@ -1,6 +1,7 @@
 import type { AlertChannel, AlertLog, EvalRun, EvalRunDetail, EvalSchedule } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 export function mapScheduleRow(row: Record<string, unknown>): EvalSchedule {
   return {
@@ -111,6 +112,7 @@ export async function dispatchGateAlerts(db: EvalMeshDB, run: EvalRun): Promise<
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
+      assertSafeOutboundUrl(ch.webhookUrl);
       const payload =
         ch.channelType === 'feishu'
           ? { msg_type: 'text', content: { text: `${title}\n${content}` } }
@@ -189,6 +191,7 @@ export async function testAlertChannel(ch: AlertChannel): Promise<{
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
+    assertSafeOutboundUrl(ch.webhookUrl);
     const res = await fetch(ch.webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

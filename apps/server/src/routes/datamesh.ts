@@ -16,6 +16,7 @@ import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import { requireRole } from '../middleware/auth.js';
 import { retrySinkEvent } from '../engine/data-mesh.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 
 export function createDataMeshRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -41,8 +42,22 @@ export function createDataMeshRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, sources);
   });
 
-  router.post('/sources', validateBody(createDataSourceSchema), (req, res, next) => {
+  router.post('/sources', requireRole('admin', 'data_eng'), validateBody(createDataSourceSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createDataSourceSchema.parse>;
+    try {
+      assertSafeOutboundUrl(body.endpointUrl, {
+        allowMockSchemes: body.connectorType === 'mock-dataplatform',
+      });
+    } catch (err) {
+      next(
+        new AppError(
+          400,
+          ERROR_CODES.VALIDATION_ERROR,
+          err instanceof Error ? err.message : '非法数据源 URL',
+        ),
+      );
+      return;
+    }
     const exists = db.sqlite.prepare(`SELECT id FROM data_sources WHERE code = ?`).get(body.code);
     if (exists) {
       next(new AppError(409, ERROR_CODES.CONFLICT, `数据源编码 ${body.code} 已存在`));
@@ -102,8 +117,22 @@ export function createDataMeshRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, sinks);
   });
 
-  router.post('/sinks', validateBody(createDataSinkSchema), (req, res, next) => {
+  router.post('/sinks', requireRole('admin', 'data_eng'), validateBody(createDataSinkSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createDataSinkSchema.parse>;
+    try {
+      assertSafeOutboundUrl(body.endpointUrl, {
+        allowMockSchemes: body.sinkType === 'mock-dataplatform',
+      });
+    } catch (err) {
+      next(
+        new AppError(
+          400,
+          ERROR_CODES.VALIDATION_ERROR,
+          err instanceof Error ? err.message : '非法回流通道 URL',
+        ),
+      );
+      return;
+    }
     const exists = db.sqlite.prepare(`SELECT id FROM data_sinks WHERE code = ?`).get(body.code);
     if (exists) {
       next(new AppError(409, ERROR_CODES.CONFLICT, `回流通道编码 ${body.code} 已存在`));
@@ -196,7 +225,7 @@ export function createDataMeshRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, events);
   });
 
-  router.post('/events/:id/retry', async (req, res, next) => {
+  router.post('/events/:id/retry', requireRole('admin', 'data_eng'), async (req, res, next) => {
     try {
       const updated = await retrySinkEvent(db, String(req.params.id));
       if (!updated) {

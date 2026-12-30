@@ -18,16 +18,18 @@ import {
   type UserRole,
 } from '@evalmesh/shared';
 import { api, setStoredAuthToken } from '../api/client';
-import { Modal, PageHeader, formatTime } from '../components/ui';
+import { canManageUsers, canReadAudit } from '../utils/rbac';
+import { EmptyState, Modal, PageHeader, formatTime } from '../components/ui';
 
 const ROLE_MATRIX: Array<{ capability: string; admin: boolean; engineer: boolean; qa: boolean; data_eng: boolean }> = [
-  { capability: '注册接入项目 / 重置 Open API Key', admin: true, engineer: false, qa: false, data_eng: false },
-  { capability: '维护评测数据集 & 批量导入', admin: true, engineer: false, qa: true, data_eng: true },
-  { capability: '配置指标算子与质量门禁规则', admin: true, engineer: false, qa: true, data_eng: false },
-  { capability: '发起评测任务 / 版本回归对比', admin: true, engineer: true, qa: true, data_eng: false },
+  { capability: '注册 / 编辑 / 删除接入项目 & 重置 Open API Key', admin: true, engineer: false, qa: false, data_eng: false },
+  { capability: '维护评测数据集 / 批量导入 / 编辑用例 / 数据中台同步', admin: true, engineer: false, qa: true, data_eng: true },
+  { capability: '配置指标算子与质量门禁规则（新增 / 编辑 / 删除）', admin: true, engineer: false, qa: true, data_eng: false },
+  { capability: '发起 / 重跑 / 取消评测任务 & 多版本回归对比', admin: true, engineer: true, qa: true, data_eng: false },
+  { capability: '删除历史评测记录', admin: true, engineer: false, qa: true, data_eng: false },
   { capability: '管理数据中台上下游通道 / 重推 Outbox', admin: true, engineer: false, qa: false, data_eng: true },
-  { capability: '管理定时巡检与飞书/钉钉告警', admin: true, engineer: false, qa: true, data_eng: false },
-  { capability: '新建账号与查看全链路审计日志', admin: true, engineer: false, qa: false, data_eng: false },
+  { capability: '管理定时巡检计划与飞书/钉钉告警通道', admin: true, engineer: false, qa: true, data_eng: false },
+  { capability: '新建/停用成员账号、查看审计日志与导出平台备份', admin: true, engineer: false, qa: false, data_eng: false },
 ];
 
 export function SecurityAuditPage({
@@ -67,11 +69,14 @@ export function SecurityAuditPage({
     department: '算法工程组',
   });
 
+  const isAdmin = canManageUsers(currentUser);
+  const canAudit = canReadAudit(currentUser);
+
   const loadAll = async () => {
     try {
       const [u, l, rt] = await Promise.all([
-        api.listUsers(),
-        api.listAuditLogs(roleFilter),
+        api.listUsers().catch(() => [] as UserAccount[]),
+        canAudit ? api.listAuditLogs(roleFilter) : Promise.resolve([] as AuditLogEntry[]),
         api.getRuntimeConfig(),
       ]);
       setUsers(u);
@@ -84,7 +89,7 @@ export function SecurityAuditPage({
 
   useEffect(() => {
     void loadAll();
-  }, [roleFilter]);
+  }, [roleFilter, currentUser?.role]);
 
   const handleQuickSwitch = async (username: string) => {
     try {
@@ -187,7 +192,9 @@ export function SecurityAuditPage({
             </button>
             <button
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              disabled={!isAdmin}
+              title={isAdmin ? '新增团队成员账号' : '仅平台管理员 (admin) 可新建账号'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <UserPlus className="h-4 w-4" />
               新增成员账号
@@ -344,6 +351,13 @@ export function SecurityAuditPage({
 
       {/* Tab 2: Audit Logs */}
       {subTab === 'audit' && (
+        !canAudit ? (
+          <EmptyState
+            icon={ShieldCheck}
+            title="全链路审计日志仅限平台管理员查看"
+            description="后端已实施严格 RBAC 拦截（403 FORBIDDEN）。如需查看全员操作审计轨迹，请切换回平台管理员 (admin) 身份。"
+          />
+        ) : (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <select
@@ -399,6 +413,7 @@ export function SecurityAuditPage({
             </div>
           </div>
         </div>
+        )
       )}
 
       {/* Tab 3: Runtime Config */}
@@ -412,7 +427,9 @@ export function SecurityAuditPage({
               </div>
               <button
                 onClick={handleExportBackup}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-200/80"
+                disabled={!isAdmin}
+                title={isAdmin ? '导出脱敏配置 JSON 备份' : '仅平台管理员 (admin) 可导出全平台备份'}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-200/80 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Download className="h-3.5 w-3.5" />
                 导出平台配置备份 (JSON)

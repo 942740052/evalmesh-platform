@@ -24,8 +24,10 @@ import {
   getProjectTypeLabel,
   type AdapterType,
   type Project,
+  type UserAccount,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
+import { canManageProjects } from '../utils/rbac';
 import {
   ConfirmDialog,
   EmptyState,
@@ -71,11 +73,14 @@ const ADAPTER_META: Record<AdapterType, { short: string; desc: string; placehold
 
 export function ProjectsPage({
   openCreateOnMount,
+  currentUser,
   onToast,
 }: {
   openCreateOnMount?: boolean;
+  currentUser?: UserAccount | null;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
+  const canManage = canManageProjects(currentUser);
   const [projects, setProjects] = useState<Project[]>([]);
   const [allKnownTypes, setAllKnownTypes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -387,7 +392,9 @@ export function ProjectsPage({
         actions={
           <button
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 transition"
+            disabled={!canManage}
+            title={canManage ? '注册新接入项目' : '仅平台管理员 (admin) 可注册新项目'}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 transition disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="h-4 w-4" />
             注册新接入项目
@@ -525,7 +532,9 @@ export function ProjectsPage({
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         onClick={() => copyText(p.id, p.apiKey)}
-                        className="rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70"
+                        disabled={!canManage}
+                        title={canManage ? '复制 API Key' : '非管理员已脱敏保护'}
+                        className="rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {copiedId === p.id ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -535,7 +544,9 @@ export function ProjectsPage({
                       </button>
                       <button
                         onClick={() => handleRotateKey(p)}
-                        className="rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70"
+                        disabled={!canManage}
+                        title={canManage ? '重置 Open API Key' : '仅平台管理员 (admin) 可重置密钥'}
+                        className="rounded px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         重置密钥
                       </button>
@@ -566,8 +577,15 @@ export function ProjectsPage({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       onClick={() => handleToggleStatus(p)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
-                      title={isPaused ? '恢复项目接入' : '暂停项目接入'}
+                      disabled={!canManage}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition disabled:cursor-not-allowed disabled:opacity-45"
+                      title={
+                        canManage
+                          ? isPaused
+                            ? '恢复项目接入'
+                            : '暂停项目接入'
+                          : '仅平台管理员 (admin) 可启停项目'
+                      }
                     >
                       {isPaused ? (
                         <PlayCircle className="h-3.5 w-3.5 text-emerald-600" />
@@ -578,7 +596,9 @@ export function ProjectsPage({
                     </button>
                     <button
                       onClick={() => openEditModal(p)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                      disabled={!canManage}
+                      title={canManage ? '编辑接入配置' : '仅平台管理员 (admin) 可编辑项目配置'}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Settings2 className="h-3.5 w-3.5 text-zinc-700" />
                       配置
@@ -599,8 +619,9 @@ export function ProjectsPage({
                     </button>
                     <button
                       onClick={() => setDeleteTarget(p)}
-                      className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
-                      title="删除项目"
+                      disabled={!canManage}
+                      className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition disabled:cursor-not-allowed disabled:opacity-40"
+                      title={canManage ? '删除项目' : '仅平台管理员 (admin) 可删除项目'}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

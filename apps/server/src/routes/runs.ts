@@ -12,6 +12,7 @@ import {
   mapRunRow,
 } from '../engine/runner.js';
 import { nowIso, safeJsonParse } from '../utils/id.js';
+import { sanitizeDownloadFilename } from '../utils/url-guard.js';
 
 export function createRunsRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -134,17 +135,18 @@ export function createRunsRouter(db: EvalMeshDB): Router {
     }));
 
     const markdown = renderRunMarkdownReport({ ...run, results });
+    const safeFilename = sanitizeDownloadFilename(`${run.runNo}-report.md`, 'report.md');
     if (req.query.format === 'json') {
-      sendSuccess(req, res, { runNo: run.runNo, filename: `${run.runNo}-report.md`, markdown });
+      sendSuccess(req, res, { runNo: run.runNo, filename: safeFilename, markdown });
       return;
     }
 
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${run.runNo}-report.md"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
     res.send(markdown);
   });
 
-  router.post('/', validateBody(createRunSchema), async (req, res, next) => {
+  router.post('/', requireRole('admin', 'engineer', 'qa'), validateBody(createRunSchema), async (req, res, next) => {
     try {
       const body = req.body as ReturnType<typeof createRunSchema.parse>;
       const run = await createAndExecuteRun(db, {
@@ -168,7 +170,7 @@ export function createRunsRouter(db: EvalMeshDB): Router {
     }
   });
 
-  router.post('/:id/cancel', (req, res, next) => {
+  router.post('/:id/cancel', requireRole('admin', 'engineer', 'qa'), (req, res, next) => {
     const id = String(req.params.id);
     const run = getRunById(db, id);
     if (!run) {
@@ -188,7 +190,7 @@ export function createRunsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { id, cancelled: true });
   });
 
-  router.post('/:id/rerun', async (req, res, next) => {
+  router.post('/:id/rerun', requireRole('admin', 'engineer', 'qa'), async (req, res, next) => {
     try {
       const id = String(req.params.id);
       const original = getRunById(db, id);

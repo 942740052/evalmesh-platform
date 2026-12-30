@@ -1,4 +1,4 @@
-# EvalMesh-衡脉评测中台 (v3.2)
+# EvalMesh-衡脉评测中台 (v3.3)
 
 > **统一多项目质量度量与数据中台双向联动的企业级通用评测中枢**  
 > Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project & Data Middle Platform.
@@ -6,7 +6,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Release](https://img.shields.io/badge/Version-3.2.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
+[![Release](https://img.shields.io/badge/Version-3.3.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
 
 ---
 
@@ -21,12 +21,12 @@
 
 ---
 
-## v3.2 通用评测中枢 & 「青瓷雅灰」融合视觉亮点
+## v3.3 全链路安全加固、严格 RBAC 与「青瓷雅灰」通用评测中枢
 
-- **幂等增量血缘同步**：上游数据中台同步基于内容逐条 Diff 与 `SHA-256` 确定性快照哈希，无新增/变更样本时保持版本与快照号严格幂等，避免重复点击导致版本膨胀。
-- **无限项目类型与零改造 REST 接入**：8 大通用预设 + **任意自定义类型**；默认 `http-json` 支持 `raw-input` 原始 JSON 透传、`template` 模板插值、自定义健康探测 URL 及 `Bearer Token` 新建即加密。
-- **12 大通用与 AI 混合算子**：覆盖语义 F1、LLM 裁判、拒答溯源、`field_assertions` 嵌套多字段断言、`numeric_tolerance` 数值容限与 `regex_match` 正则契约。
-- **温润融洽的「青瓷雅灰」设计体系**：浅灰瓷画布 + 温润青黛主强调色（`#0F766E`）+ 浅色分屏登录页 + 浅色毛玻璃 Toast，每屏聚焦唯一主操作；数据集清晰展示样本难度分布、关联评测次数与一键发起评测，评测任务列表在 1280px 屏幕零截断、点击整行直达逐条用例报告。
+- **100% 严格四角色 RBAC 权限闭环**：后端全量写接口、审计日志、配置备份及严格模式下的指标导出均精确挂载角色鉴权（`403` / `401`）；非管理员自动脱敏项目 API Key；前端全页面按角色智能联动禁用提示与只读横幅。
+- **全面纵深安全防护**：防云厂商元数据 SSRF（阻断阿里云 `100.100.100.200` / AWS `169.254.169.254` 及 `file://` 等非法协议，支持 `EVALMESH_BLOCK_PRIVATE_URLS=true`）；防 `regex_match` 正则 ReDoS 拒绝服务；防 EDP CSV 公式注入；动态读取 JWT 密钥并开启弱密钥警告；`CORS_ORIGIN` 白名单生效；修复删除任务后 `run_no` 唯一键冲突与 `PAUSED` 项目拦截。
+- **幂等增量血缘同步 & 12 大通用/AI 算子**：上游同步基于内容 Diff 与 `SHA-256` 确定性指纹避免重复刷新版本；支持无限自定义项目类型、`raw-input` 零改造 REST 透传及嵌套多字段断言/数值容限/正则契约。
+- **温润融洽的「青瓷雅灰」设计体系**：浅灰瓷画布 + 温润青黛（`#0F766E`）+ 浅色分屏登录页 + 浅色毛玻璃 Toast，1280px 评测列表零截断。
 
 ---
 
@@ -68,7 +68,7 @@ npm run build
 # 3. 启动本地开发环境（后端 :4100 + 前端 :5173）
 npm run dev
 
-# 4. 运行类型检查与自动化测试（27/27 通过）
+# 4. 运行类型检查与自动化测试（32/32 通过）
 npm run typecheck
 npm test
 

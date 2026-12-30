@@ -11,6 +11,7 @@ import { requireRole } from '../middleware/auth.js';
 import { pingProjectTarget } from '../engine/adapters.js';
 import { cancelEvaluationRun, mapProjectRow } from '../engine/runner.js';
 import { encryptAdapterConfig, sanitizeProjectForApi } from '../utils/crypto.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
 import { genApiKey, genId, nowIso } from '../utils/id.js';
 
 export function createProjectsRouter(db: EvalMeshDB): Router {
@@ -48,15 +49,18 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
         )
         .get(p.id) as Record<string, unknown> | undefined;
 
-      return sanitizeProjectForApi({
-        ...p,
-        stats: {
-          runCount: Number(stat.run_count),
-          latestScore: latest ? Number(latest.overall_score) : null,
-          latestVerdict: latest ? (latest.gate_verdict as GateVerdict) : null,
-          latestRunAt: latest ? String(latest.created_at) : null,
+      return sanitizeProjectForApi(
+        {
+          ...p,
+          stats: {
+            runCount: Number(stat.run_count),
+            latestScore: latest ? Number(latest.overall_score) : null,
+            latestVerdict: latest ? (latest.gate_verdict as GateVerdict) : null,
+            latestRunAt: latest ? String(latest.created_at) : null,
+          },
         },
-      });
+        { maskProjectKey: req.authUser?.role !== 'admin' },
+      );
     });
 
     sendSuccess(req, res, projects);
@@ -71,11 +75,37 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '项目不存在'));
       return;
     }
-    sendSuccess(req, res, sanitizeProjectForApi(mapProjectRow(row)));
+    sendSuccess(
+      req,
+      res,
+      sanitizeProjectForApi(mapProjectRow(row), {
+        maskProjectKey: req.authUser?.role !== 'admin',
+      }),
+    );
   });
 
-  router.post('/', validateBody(createProjectSchema), (req, res, next) => {
+  router.post('/', requireRole('admin'), validateBody(createProjectSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createProjectSchema.parse>;
+    try {
+      assertSafeOutboundUrl(body.endpointUrl, {
+        allowMockSchemes: body.adapterType === 'builtin-simulator',
+      });
+      if (body.adapterConfig.healthCheckUrl) {
+        assertSafeOutboundUrl(body.adapterConfig.healthCheckUrl);
+      }
+      if (body.adapterConfig.authUrl) {
+        assertSafeOutboundUrl(body.adapterConfig.authUrl);
+      }
+    } catch (err) {
+      next(
+        new AppError(
+          400,
+          ERROR_CODES.VALIDATION_ERROR,
+          err instanceof Error ? err.message : '非法目标 URL',
+        ),
+      );
+      return;
+    }
     const exists = db.sqlite
       .prepare(`SELECT id FROM projects WHERE code = ?`)
       .get(body.code);
@@ -119,7 +149,7 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, sanitizeProjectForApi(mapProjectRow(created)), 201);
   });
 
-  router.patch('/:id', validateBody(updateProjectSchema), (req, res, next) => {
+  router.patch('/:id', requireRole('admin'), validateBody(updateProjectSchema), (req, res, next) => {
     const row = db.sqlite
       .prepare(`SELECT * FROM projects WHERE id = ?`)
       .get(String(req.params.id)) as Record<string, unknown> | undefined;
@@ -130,6 +160,29 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
 
     const current = mapProjectRow(row);
     const body = req.body as ReturnType<typeof updateProjectSchema.parse>;
+    try {
+      const nextAdapter = body.adapterType ?? current.adapterType;
+      if (body.endpointUrl) {
+        assertSafeOutboundUrl(body.endpointUrl, {
+          allowMockSchemes: nextAdapter === 'builtin-simulator',
+        });
+      }
+      if (body.adapterConfig?.healthCheckUrl) {
+        assertSafeOutboundUrl(body.adapterConfig.healthCheckUrl);
+      }
+      if (body.adapterConfig?.authUrl) {
+        assertSafeOutboundUrl(body.adapterConfig.authUrl);
+      }
+    } catch (err) {
+      next(
+        new AppError(
+          400,
+          ERROR_CODES.VALIDATION_ERROR,
+          err instanceof Error ? err.message : '非法目标 URL',
+        ),
+      );
+      return;
+    }
     const now = nowIso();
 
     db.sqlite

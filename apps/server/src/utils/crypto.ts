@@ -88,18 +88,44 @@ export function decryptAdapterHeaders(headers?: Record<string, string>): Record<
   return result;
 }
 
-export function sanitizeProjectForApi(project: Project): Project {
+export function maskApiKey(apiKey: string): string {
+  if (!apiKey || apiKey.length <= 12) return MASKED_SECRET;
+  return `${apiKey.slice(0, 8)}${MASKED_SECRET}${apiKey.slice(-4)}`;
+}
+
+export function maskWebhookUrl(url: string): string {
+  if (!url || url.startsWith('mock://')) return url;
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    if (segments.length > 0) {
+      segments[segments.length - 1] = MASKED_SECRET;
+    }
+    return `${parsed.origin}/${segments.join('/')}${parsed.search ? '?••••' : ''}`;
+  } catch {
+    return MASKED_SECRET;
+  }
+}
+
+export function sanitizeProjectForApi(
+  project: Project,
+  options?: { maskProjectKey?: boolean },
+): Project {
   const headers = project.adapterConfig?.headers;
-  if (!headers) return project;
-  const maskedHeaders: Record<string, string> = {};
-  for (const [k, v] of Object.entries(headers)) {
-    maskedHeaders[k] = isSensitiveHeader(k) ? maskSecretValue(v) : v;
+  let nextAdapterConfig = project.adapterConfig;
+  if (headers) {
+    const maskedHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers)) {
+      maskedHeaders[k] = isSensitiveHeader(k) ? maskSecretValue(v) : v;
+    }
+    nextAdapterConfig = {
+      ...project.adapterConfig,
+      headers: maskedHeaders,
+    };
   }
   return {
     ...project,
-    adapterConfig: {
-      ...project.adapterConfig,
-      headers: maskedHeaders,
-    },
+    apiKey: options?.maskProjectKey ? maskApiKey(project.apiKey) : project.apiKey,
+    adapterConfig: nextAdapterConfig,
   };
 }

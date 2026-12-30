@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { USER_ROLE_LABELS, type AuthSession, type UserAccount } from '@evalmesh/shared';
 import { api, getStoredAuthToken, setStoredAuthToken } from './api/client';
+import { ROLE_SUMMARY, canExecuteRuns } from './utils/rbac';
 import { CommandPalette } from './components/CommandPalette';
 import { LoginWall } from './components/LoginWall';
 import { OverviewPage } from './pages/OverviewPage';
@@ -154,7 +155,7 @@ export function App() {
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] text-xs text-slate-500">
-        正在初始化 EvalMesh-衡脉评测中台 v3.2...
+        正在初始化 EvalMesh-衡脉评测中台 v3.3...
       </div>
     );
   }
@@ -176,7 +177,7 @@ export function App() {
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-semibold tracking-tight text-slate-900">EvalMesh</span>
               <span className="rounded bg-teal-50 px-1.5 py-0 font-mono text-[10px] font-medium text-teal-700">
-                v3.2
+                v3.3
               </span>
             </div>
             <div className="text-[11px] text-slate-500">衡脉评测中台</div>
@@ -320,7 +321,13 @@ export function App() {
             </button>
             <button
               onClick={() => handleNavigate('runs', { action: 'new' })}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100/80 transition"
+              disabled={!canExecuteRuns(currentUser)}
+              title={
+                canExecuteRuns(currentUser)
+                  ? '快速发起评测任务'
+                  : '当前角色无评测执行权限（仅管理员 / 算法 / QA 可发起评测）'
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100/80 transition disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Play className="h-3 w-3 text-teal-700" />
               <span className="hidden sm:inline">发起评测</span>
@@ -339,32 +346,62 @@ export function App() {
 
         {/* Main Content */}
         <main className="flex-1 overflow-x-hidden">
+          {currentUser && currentUser.role !== 'admin' && (
+            <div className="border-b border-amber-200/70 bg-amber-50/60 px-4 py-2 text-[11px] text-amber-900 lg:px-8">
+              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong className="font-semibold">
+                    RBAC 角色受限视图 · {USER_ROLE_LABELS[currentUser.role]} ({currentUser.role})
+                  </strong>
+                  ：{ROLE_SUMMARY[currentUser.role]}
+                </span>
+                <button
+                  onClick={() => handleNavigate('security')}
+                  className="shrink-0 font-medium text-teal-800 underline-offset-2 hover:underline"
+                >
+                  切换角色 / 查看权限矩阵 →
+                </button>
+              </div>
+            </div>
+          )}
           <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
             {activeTab === 'overview' && <OverviewPage onNavigate={handleNavigate} />}
             {activeTab === 'projects' && (
               <ProjectsPage
                 key={`projects-${navPayload?.action === 'create' ? navNonce : 'list'}`}
                 openCreateOnMount={navPayload?.action === 'create'}
+                currentUser={currentUser}
                 onToast={showToast}
               />
             )}
             {activeTab === 'datasets' && (
-              <DatasetsPage onNavigate={handleNavigate} onToast={showToast} />
+              <DatasetsPage
+                currentUser={currentUser}
+                onNavigate={handleNavigate}
+                onToast={showToast}
+              />
             )}
-            {activeTab === 'metrics' && <MetricsPage onToast={showToast} />}
+            {activeTab === 'metrics' && (
+              <MetricsPage currentUser={currentUser} onToast={showToast} />
+            )}
             {activeTab === 'runs' && (
               <RunsPage
                 key={`${navPayload?.runId ?? ''}-${navPayload?.datasetId ?? ''}-${navPayload?.action === 'new' ? navNonce : 'list'}`}
                 initialRunId={navPayload?.runId}
                 initialDatasetId={navPayload?.datasetId}
                 openNewOnMount={navPayload?.action === 'new'}
+                currentUser={currentUser}
                 onNavigate={handleNavigate}
                 onToast={showToast}
               />
             )}
             {activeTab === 'compare' && <ComparePage onToast={showToast} />}
-            {activeTab === 'datamesh' && <DataMeshPage onToast={showToast} />}
-            {activeTab === 'governance' && <GovernancePage onToast={showToast} />}
+            {activeTab === 'datamesh' && (
+              <DataMeshPage currentUser={currentUser} onToast={showToast} />
+            )}
+            {activeTab === 'governance' && (
+              <GovernancePage currentUser={currentUser} onToast={showToast} />
+            )}
             {activeTab === 'security' && (
               <SecurityAuditPage
                 currentUser={currentUser}

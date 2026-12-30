@@ -87,7 +87,12 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  const message = err instanceof Error ? err.message : '服务器内部错误';
+  const isProd = process.env.NODE_ENV === 'production';
+  if (err instanceof Error) {
+    console.error(`[EvalMesh Error][${req.requestId ?? '-'}]`, err.message);
+  }
+  const message =
+    !isProd && err instanceof Error ? err.message : '服务器内部处理异常，请稍后重试';
   const body: ApiResponse<null> = {
     code: ERROR_CODES.INTERNAL_ERROR,
     message,

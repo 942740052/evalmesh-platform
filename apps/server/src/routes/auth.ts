@@ -10,7 +10,7 @@ import {
 } from '@evalmesh/shared';
 import { mapDatasetRow, mapGateRow, mapMetricRow, mapProjectRow } from '../engine/runner.js';
 import { mapAlertChannelRow, mapScheduleRow } from '../engine/governance.js';
-import { sanitizeProjectForApi } from '../utils/crypto.js';
+import { maskWebhookUrl, sanitizeProjectForApi } from '../utils/crypto.js';
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(4).max(120),
@@ -36,7 +36,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, {
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',
-      version: '3.2.0',
+      version: '3.3.0',
     });
   });
 
@@ -113,7 +113,17 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { updated: true });
   });
 
-  router.get('/users', (req, res) => {
+  router.get('/users', (req, res, next) => {
+    if (process.env.EVALMESH_REQUIRE_AUTH === 'true' && req.authUser?.role !== 'admin') {
+      next(
+        new AppError(
+          403,
+          ERROR_CODES.FORBIDDEN,
+          '严格认证模式下仅平台管理员 (admin) 可查看完整成员列表',
+        ),
+      );
+      return;
+    }
     const rows = db.sqlite
       .prepare(`SELECT * FROM users ORDER BY created_at ASC`)
       .all() as Array<Record<string, unknown>>;
@@ -203,7 +213,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
       db.sqlite.prepare(`SELECT * FROM projects ORDER BY created_at ASC`).all() as Array<
         Record<string, unknown>
       >
-    ).map((r) => sanitizeProjectForApi(mapProjectRow(r)));
+    ).map((r) => sanitizeProjectForApi(mapProjectRow(r), { maskProjectKey: true }));
     const dataSources = (
       db.sqlite.prepare(`SELECT * FROM data_sources ORDER BY created_at ASC`).all() as Array<
         Record<string, unknown>
@@ -279,10 +289,13 @@ export function createAuthRouter(db: EvalMeshDB): Router {
       db.sqlite.prepare(`SELECT * FROM alert_channels ORDER BY created_at ASC`).all() as Array<
         Record<string, unknown>
       >
-    ).map(mapAlertChannelRow);
+    ).map((r) => {
+      const ch = mapAlertChannelRow(r);
+      return { ...ch, webhookUrl: maskWebhookUrl(ch.webhookUrl) };
+    });
 
     sendSuccess(req, res, {
-      version: '3.0.0',
+      version: '3.3.0',
       exportedAt: nowIso(),
       sanitized: true,
       counts: {
@@ -310,7 +323,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     });
   });
 
-  router.get('/audit-logs', (req, res) => {
+  router.get('/audit-logs', requireRole('admin'), (req, res) => {
     const roleFilter = typeof req.query.role === 'string' ? req.query.role : undefined;
     let sql = `SELECT * FROM audit_logs WHERE 1=1`;
     const params: string[] = [];
@@ -337,7 +350,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
 
   router.get('/runtime-config', (req, res) => {
     sendSuccess(req, res, {
-      version: '3.2.0',
+      version: '3.3.0',
       dbDriver: process.env.EVALMESH_DB_DRIVER ?? 'sqlite',
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',

@@ -27,8 +27,14 @@ import { createOpenApiRouter } from './routes/open.js';
 export function createApp(db: EvalMeshDB): Express {
   const app = express();
 
+  const rawOrigins = process.env.CORS_ORIGIN?.trim();
+  const corsOrigin =
+    !rawOrigins || rawOrigins === '*'
+      ? true
+      : rawOrigins.split(',').map((s) => s.trim()).filter(Boolean);
+
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors());
+  app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: '5mb' }));
   app.use(requestContextMiddleware);
   app.use(authContextMiddleware(db));
@@ -38,7 +44,7 @@ export function createApp(db: EvalMeshDB): Express {
     sendSuccess(req, res, {
       service: 'EvalMesh-衡脉评测中台',
       status: 'UP',
-      version: '3.2.0',
+      version: '3.3.0',
       uptimeSec: Math.round(process.uptime()),
     });
   });

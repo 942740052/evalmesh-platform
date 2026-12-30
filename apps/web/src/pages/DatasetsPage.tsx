@@ -12,8 +12,9 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type { DataSource, Dataset, DatasetCase, DatasetDetail } from '@evalmesh/shared';
+import type { DataSource, Dataset, DatasetCase, DatasetDetail, UserAccount } from '@evalmesh/shared';
 import { api } from '../api/client';
+import { canExecuteRuns, canManageDatasets } from '../utils/rbac';
 import {
   ConfirmDialog,
   EmptyState,
@@ -24,12 +25,16 @@ import {
 } from '../components/ui';
 
 export function DatasetsPage({
+  currentUser,
   onNavigate,
   onToast,
 }: {
+  currentUser?: UserAccount | null;
   onNavigate?: (tab: string, payload?: Record<string, string>) => void;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
+  const canEditDs = canManageDatasets(currentUser);
+  const canRunEval = canExecuteRuns(currentUser);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [sources, setSources] = useState<DataSource[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -387,7 +392,9 @@ export function DatasetsPage({
         actions={
           <button
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(15,118,110,0.2)] hover:bg-teal-800 transition"
+            disabled={!canEditDs}
+            title={canEditDs ? '新建评测数据集' : '仅管理员 / QA / 数据工程师可新建数据集'}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_rgba(15,118,110,0.2)] hover:bg-teal-800 transition disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="h-4 w-4" />
             新建评测数据集
@@ -448,8 +455,9 @@ export function DatasetsPage({
                         e.stopPropagation();
                         void handleSync(ds);
                       }}
-                      disabled={syncingId === ds.id}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-200/90 bg-teal-50/70 px-2.5 py-1 font-medium text-teal-800 hover:bg-teal-100/80 disabled:opacity-50 transition"
+                      disabled={syncingId === ds.id || !canEditDs}
+                      title={canEditDs ? '从上游数据中台同步样本' : '仅管理员 / QA / 数据工程师可同步'}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-200/90 bg-teal-50/70 px-2.5 py-1 font-medium text-teal-800 hover:bg-teal-100/80 disabled:cursor-not-allowed disabled:opacity-45 transition"
                     >
                       <CloudDownload
                         className={`h-3 w-3 ${syncingId === ds.id ? 'animate-bounce' : ''}`}
@@ -484,7 +492,9 @@ export function DatasetsPage({
                       onClick={() =>
                         onNavigate('runs', { action: 'new', datasetId: detail.id })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100/80 transition"
+                      disabled={!canRunEval}
+                      title={canRunEval ? '以此数据集发起评测' : '仅管理员 / 算法 / QA 可发起评测'}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200/90 bg-teal-50/80 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100/80 transition disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Play className="h-3.5 w-3.5 text-teal-700" />
                       以此数据集发起评测
@@ -499,22 +509,27 @@ export function DatasetsPage({
                   </button>
                   <button
                     onClick={() => setImportOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    disabled={!canEditDs}
+                    title={canEditDs ? '批量导入 JSONL / CSV' : '仅管理员 / QA / 数据工程师可导入'}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <FileUp className="h-3.5 w-3.5 text-slate-500" />
                     导入
                   </button>
                   <button
                     onClick={() => setAddCaseOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-teal-300 hover:text-teal-800"
+                    disabled={!canEditDs}
+                    title={canEditDs ? '新增评测用例' : '仅管理员 / QA / 数据工程师可新增用例'}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-teal-300 hover:text-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     新增用例
                   </button>
                   <button
                     onClick={() => setDeleteDsTarget(detail)}
-                    className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
-                    title="删除数据集"
+                    disabled={!canEditDs}
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition disabled:cursor-not-allowed disabled:opacity-40"
+                    title={canEditDs ? '删除数据集' : '仅管理员 / QA / 数据工程师可删除'}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

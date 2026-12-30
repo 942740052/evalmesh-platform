@@ -13,6 +13,7 @@ import { requireRole } from '../middleware/auth.js';
 import { syncDatasetFromDataSource } from '../engine/data-mesh.js';
 import { mapDatasetRow } from '../engine/runner.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { sanitizeDownloadFilename } from '../utils/url-guard.js';
 
 export function createDatasetsRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -65,7 +66,7 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { ...dataset, cases });
   });
 
-  router.post('/', validateBody(createDatasetSchema), (req, res, next) => {
+  router.post('/', requireRole('admin', 'qa', 'data_eng'), validateBody(createDatasetSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createDatasetSchema.parse>;
     const exists = db.sqlite
       .prepare(`SELECT id FROM datasets WHERE code = ?`)
@@ -116,7 +117,7 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, mapDatasetRow(created), 201);
   });
 
-  router.post('/:id/cases', validateBody(batchAddCasesSchema), (req, res, next) => {
+  router.post('/:id/cases', requireRole('admin', 'qa', 'data_eng'), validateBody(batchAddCasesSchema), (req, res, next) => {
     const dsRow = db.sqlite
       .prepare(`SELECT id FROM datasets WHERE id = ?`)
       .get(String(req.params.id)) as { id: string } | undefined;
@@ -188,14 +189,14 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
       }),
     );
     const jsonl = lines.join('\n');
-    const filename = `${dataset.code}-${dataset.version}.jsonl`;
+    const safeFilename = sanitizeDownloadFilename(`${dataset.code}-${dataset.version}.jsonl`, 'dataset.jsonl');
 
     if (req.query.format === 'json') {
       sendSuccess(req, res, {
         id: dataset.id,
         code: dataset.code,
         version: dataset.version,
-        filename,
+        filename: safeFilename,
         count: lines.length,
         jsonl,
       });
@@ -203,7 +204,7 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     }
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
     res.send(jsonl);
   });
 
@@ -294,7 +295,7 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     },
   );
 
-  router.delete('/:id/cases/:caseId', (req, res, next) => {
+  router.delete('/:id/cases/:caseId', requireRole('admin', 'qa', 'data_eng'), (req, res, next) => {
     const datasetId = String(req.params.id);
     const caseId = String(req.params.caseId);
     const result = db.sqlite
@@ -308,7 +309,7 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { deleted: true });
   });
 
-  router.post('/:id/sync', async (req, res, next) => {
+  router.post('/:id/sync', requireRole('admin', 'qa', 'data_eng'), async (req, res, next) => {
     try {
       const dsId = String(req.params.id);
       const dsRow = db.sqlite

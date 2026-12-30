@@ -16,7 +16,7 @@ export function createMetricsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, rows.map(mapMetricRow));
   });
 
-  router.post('/metrics', validateBody(createMetricSchema), (req, res, next) => {
+  router.post('/metrics', requireRole('admin', 'qa'), validateBody(createMetricSchema), (req, res, next) => {
     const body = req.body as ReturnType<typeof createMetricSchema.parse>;
     const exists = db.sqlite.prepare(`SELECT id FROM metrics WHERE code = ?`).get(body.code);
     if (exists) {
@@ -76,7 +76,7 @@ export function createMetricsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, rows.map(mapGateRow));
   });
 
-  router.post('/gates', validateBody(createGateSchema), (req, res) => {
+  router.post('/gates', requireRole('admin', 'qa'), validateBody(createGateSchema), (req, res) => {
     const body = req.body as ReturnType<typeof createGateSchema.parse>;
     const id = genId('gate');
     const now = nowIso();

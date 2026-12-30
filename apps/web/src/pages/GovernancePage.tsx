@@ -10,15 +10,20 @@ import {
   type EvalSchedule,
   type MetricDefinition,
   type Project,
+  type UserAccount,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
+import { canManageGovernance } from '../utils/rbac';
 import { ConfirmDialog, Modal, PageHeader, VerdictBadge, formatTime } from '../components/ui';
 
 export function GovernancePage({
+  currentUser,
   onToast,
 }: {
+  currentUser?: UserAccount | null;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
+  const canGov = canManageGovernance(currentUser);
   const [subTab, setSubTab] = useState<'schedules' | 'channels' | 'logs'>('schedules');
   const [schedules, setSchedules] = useState<EvalSchedule[]>([]);
   const [channels, setChannels] = useState<AlertChannel[]>([]);
@@ -200,14 +205,18 @@ export function GovernancePage({
             </button>
             <button
               onClick={() => setChannelModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-900 hover:bg-zinc-200/80"
+              disabled={!canGov}
+              title={canGov ? '新增告警通道' : '仅管理员或质量负责人 (QA) 可管理告警'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2 text-xs font-semibold text-zinc-900 hover:bg-zinc-200/80 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <BellRing className="h-3.5 w-3.5" />
               新增告警通道
             </button>
             <button
               onClick={() => setScheduleModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800"
+              disabled={!canGov}
+              title={canGov ? '新建巡检计划' : '仅管理员或质量负责人 (QA) 可管理巡检'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Plus className="h-4 w-4" />
               新建巡检计划

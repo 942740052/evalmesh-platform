@@ -434,15 +434,16 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
   });
 
   it('supports full v3.0 CRUD lifecycle, deletion guards, alert test, user update, and sanitized backup', async () => {
-    // 0. Health version bumped to 3.2.0
+    // 0. Health version bumped to 3.3.0
     const health = await request(app).get('/api/v1/health');
-    expect(health.body.data.version).toBe('3.2.0');
+    expect(health.body.data.version).toBe('3.3.0');
 
     // 1. Project create & delete
     const projRes = await request(app).post('/api/v1/projects').send({
       code: 'proj_tmp_v3',
       name: '临时 CRUD 验收项目',
       type: 'rag',
+      adapterType: 'builtin-simulator',
       endpointUrl: 'simulator://cs-rag/v2/chat',
     });
     expect(projRes.status).toBe(201);
@@ -609,14 +610,15 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     expect(updUsr.body.data.role).toBe('qa');
     expect(updUsr.body.data.status).toBe('DISABLED');
 
-    // 9. Sanitized platform backup export (no password hashes or plaintext secrets)
+    // 9. Sanitized platform backup export (no password hashes, plaintext secrets, or raw webhook tokens)
     const backup = await request(app).get('/api/v1/auth/backup');
     expect(backup.status).toBe(200);
-    expect(backup.body.data.version).toBe('3.0.0');
+    expect(backup.body.data.version).toBe('3.3.0');
     expect(backup.body.data.sanitized).toBe(true);
     const backupText = JSON.stringify(backup.body.data);
     expect(backupText).not.toContain('passwordHash');
     expect(backupText).not.toContain('top-secret-jwt-token');
+    expect(backupText).not.toContain('em_live_cs_rag_demo_key_9f2a41c8');
   });
 
   it('evaluates ANY custom project type via universal raw-input REST adapter and universal operators', async () => {
@@ -717,5 +719,186 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     } finally {
       extServer.close();
     }
+  });
+
+  it('enforces complete 4-role RBAC matrix, SSRF protection, strict open export auth, PAUSED guard, and delete-then-create runNo uniqueness', async () => {
+    const loginAs = async (username: string) => {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ username, password: 'EvalMesh@2026' });
+      expect(res.status).toBe(200);
+      return res.body.data.token as string;
+    };
+
+    const engToken = await loginAs('engineer');
+    const qaToken = await loginAs('qa');
+    const dataEngToken = await loginAs('data_eng');
+
+    // 1. Engineer RBAC: blocked on project/gate/dataset/governance/datamesh/audit/backup writes & masked apiKeys
+    const engProjects = await request(app)
+      .get('/api/v1/projects')
+      .set('Authorization', `Bearer ${engToken}`);
+    expect(engProjects.status).toBe(200);
+    expect(engProjects.body.data[0].apiKey).toContain('••••••••');
+
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/projects')
+          .set('Authorization', `Bearer ${engToken}`)
+          .send({ code: 'proj_no_perm', name: '无权项目', type: 'rag', endpointUrl: 'https://example.com' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/gates')
+          .set('Authorization', `Bearer ${engToken}`)
+          .send({ name: '无权门禁' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/datasets')
+          .set('Authorization', `Bearer ${engToken}`)
+          .send({ code: 'ds_no_perm', name: '无权数据集' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/auth/audit-logs')
+          .set('Authorization', `Bearer ${engToken}`)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/auth/backup')
+          .set('Authorization', `Bearer ${engToken}`)
+      ).status,
+    ).toBe(403);
+
+    // 2. QA RBAC: can create gate, blocked on projects & datamesh sources & audit-logs
+    const qaGate = await request(app)
+      .post('/api/v1/gates')
+      .set('Authorization', `Bearer ${qaToken}`)
+      .send({ name: 'QA 临时门禁' });
+    expect(qaGate.status).toBe(201);
+    await request(app)
+      .delete(`/api/v1/gates/${qaGate.body.data.id}`)
+      .set('Authorization', `Bearer ${qaToken}`);
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/datamesh/sources')
+          .set('Authorization', `Bearer ${qaToken}`)
+          .send({
+            code: 'src_qa_no',
+            name: '无权源',
+            platformName: '测试',
+            endpointUrl: 'mock://x',
+            sourceTable: 't',
+          })
+      ).status,
+    ).toBe(403);
+
+    // 3. Data Engineer RBAC: blocked on runs & gates
+    expect(
+      (
+        await request(app)
+          .post('/api/v1/runs')
+          .set('Authorization', `Bearer ${dataEngToken}`)
+          .send({
+            projectId: 'proj_cs_rag',
+            targetVersion: 'v2.3.0',
+            datasetId: 'ds_cs_rag_gold',
+            metricCodes: ['semantic_similarity'],
+          })
+      ).status,
+    ).toBe(403);
+
+    // 4. SSRF rejection at API boundary (Aliyun & AWS metadata endpoints)
+    const ssrfProj = await request(app).post('/api/v1/projects').send({
+      code: 'proj_ssrf_test',
+      name: 'SSRF 拦截测试',
+      type: 'business-api',
+      adapterType: 'http-json',
+      endpointUrl: 'http://100.100.100.200/latest/meta-data/',
+    });
+    expect(ssrfProj.status).toBe(400);
+    expect(ssrfProj.body.message).toContain('SSRF');
+
+    const ssrfAlert = await request(app).post('/api/v1/governance/alerts/channels').send({
+      name: 'SSRF 告警测试',
+      channelType: 'webhook',
+      webhookUrl: 'http://169.254.169.254/latest/meta-data/',
+    });
+    expect(ssrfAlert.status).toBe(400);
+
+    // 5. Strict /open/metrics/export auth check under EVALMESH_REQUIRE_AUTH=true
+    const prevAuth = process.env.EVALMESH_REQUIRE_AUTH;
+    process.env.EVALMESH_REQUIRE_AUTH = 'true';
+    try {
+      expect((await request(app).get('/api/v1/open/metrics/export')).status).toBe(401);
+      expect(
+        (
+          await request(app)
+            .get('/api/v1/open/metrics/export')
+            .set('X-EvalMesh-Key', 'em_live_cs_rag_demo_key_9f2a41c8')
+        ).status,
+      ).toBe(200);
+    } finally {
+      if (prevAuth === undefined) delete process.env.EVALMESH_REQUIRE_AUTH;
+      else process.env.EVALMESH_REQUIRE_AUTH = prevAuth;
+    }
+
+    // 6. PAUSED project guard + delete-then-create runNo uniqueness (no UNIQUE crash!)
+    await request(app).patch('/api/v1/projects/proj_cs_rag').send({ status: 'PAUSED' });
+    const pausedRun = await request(app).post('/api/v1/runs').send({
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity'],
+      waitForCompletion: true,
+    });
+    expect(pausedRun.status).toBe(400);
+    expect(pausedRun.body.message).toContain('已暂停');
+    await request(app).patch('/api/v1/projects/proj_cs_rag').send({ status: 'ACTIVE' });
+
+    const r1 = await request(app).post('/api/v1/runs').send({
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0-rc1',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity'],
+      dispatchToSinks: false,
+      waitForCompletion: true,
+    });
+    expect(r1.status).toBe(201);
+    const r2 = await request(app).post('/api/v1/runs').send({
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0-rc1',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity'],
+      dispatchToSinks: false,
+      waitForCompletion: true,
+    });
+    expect(r2.status).toBe(201);
+    // Delete the middle run (r1), then create r3 -> previously crashed with UNIQUE constraint failed on run_no!
+    expect((await request(app).delete(`/api/v1/runs/${r1.body.data.id}`)).status).toBe(200);
+    const r3 = await request(app).post('/api/v1/runs').send({
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0-rc1',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity'],
+      dispatchToSinks: false,
+      waitForCompletion: true,
+    });
+    expect(r3.status).toBe(201);
+    expect(r3.body.data.runNo).not.toBe(r2.body.data.runNo);
+    // Clean up temporary runs
+    await request(app).delete(`/api/v1/runs/${r2.body.data.id}`);
+    await request(app).delete(`/api/v1/runs/${r3.body.data.id}`);
   });
 });
