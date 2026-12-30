@@ -38,7 +38,7 @@ export function createApp(db: EvalMeshDB): Express {
     sendSuccess(req, res, {
       service: 'EvalMesh-衡脉评测中台',
       status: 'UP',
-      version: '3.0.0',
+      version: '3.1.0',
       uptimeSec: Math.round(process.uptime()),
     });
   });

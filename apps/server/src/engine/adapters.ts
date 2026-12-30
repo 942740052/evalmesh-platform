@@ -37,6 +37,25 @@ function resolvePath(obj: unknown, dotPath?: string): unknown {
   }, obj);
 }
 
+function renderBodyTemplate(
+  template: string,
+  ctx: { version: string; caseId: string; context: string; input: Record<string, unknown> },
+): string {
+  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_match, rawKey: string) => {
+    const key = rawKey.trim();
+    if (key === 'version') return ctx.version;
+    if (key === 'caseId') return ctx.caseId;
+    if (key === 'context') return ctx.context;
+    if (key === 'input') return JSON.stringify(ctx.input);
+    if (key.startsWith('input.')) {
+      const val = resolvePath(ctx.input, key.slice(6));
+      if (val === undefined || val === null) return '';
+      return typeof val === 'string' ? val : JSON.stringify(val);
+    }
+    return '';
+  });
+}
+
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -262,25 +281,50 @@ export async function invokeProjectTarget(
       };
     }
 
-    // http-json or webhook-async
+    // http-json or webhook-async (universal REST / microservice / AI endpoint adapter)
     const method = project.adapterConfig.method ?? 'POST';
-    const res = await fetch(project.endpointUrl, {
+    const bodyMode = project.adapterConfig.bodyMode ?? 'evalmesh-envelope';
+    let targetUrl = project.endpointUrl;
+    let requestBody: string | undefined;
+
+    if (method === 'GET') {
+      const urlObj = new URL(project.endpointUrl);
+      for (const [k, v] of Object.entries(testCase.input)) {
+        if (v === undefined || v === null) continue;
+        urlObj.searchParams.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+      }
+      targetUrl = urlObj.toString();
+    } else if (bodyMode === 'raw-input') {
+      requestBody = JSON.stringify(testCase.input);
+    } else if (bodyMode === 'template' && project.adapterConfig.requestBodyTemplate?.trim()) {
+      const rendered = renderBodyTemplate(project.adapterConfig.requestBodyTemplate, {
+        version: targetVersion,
+        caseId: testCase.externalId,
+        context: testCase.context,
+        input: testCase.input,
+      });
+      try {
+        requestBody = JSON.stringify(JSON.parse(rendered));
+      } catch {
+        requestBody = rendered;
+      }
+    } else {
+      requestBody = JSON.stringify({
+        version: targetVersion,
+        caseId: testCase.externalId,
+        input: testCase.input,
+        context: testCase.context,
+      });
+    }
+
+    const res = await fetch(targetUrl, {
       method,
       headers: {
         'Content-Type': 'application/json',
         'X-EvalMesh-Target-Version': targetVersion,
         ...decryptAdapterHeaders(project.adapterConfig.headers),
       },
-      ...(method === 'POST'
-        ? {
-            body: JSON.stringify({
-              version: targetVersion,
-              caseId: testCase.externalId,
-              input: testCase.input,
-              context: testCase.context,
-            }),
-          }
-        : {}),
+      ...(method !== 'GET' ? { body: requestBody } : {}),
       signal: controller.signal,
     });
 
@@ -288,11 +332,25 @@ export async function invokeProjectTarget(
     if (!res.ok) {
       throw new Error(`目标接口返回 HTTP ${res.status}`);
     }
-    const body = (await res.json()) as Record<string, unknown>;
+
+    const rawText = await res.text();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(rawText) as unknown;
+      body =
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : { data: parsed, answer: typeof parsed === 'string' ? parsed : JSON.stringify(parsed) };
+    } catch {
+      body = { answer: rawText };
+    }
+
     const mapped = resolvePath(body, project.adapterConfig.responseTextPath);
-    const output =
-      mapped !== undefined && typeof mapped === 'string'
-        ? { ...body, answer: mapped }
+    const output: Record<string, unknown> =
+      mapped !== undefined
+        ? typeof mapped === 'string'
+          ? { ...body, answer: mapped }
+          : { ...body, extracted: mapped }
         : body;
 
     return {
@@ -329,7 +387,10 @@ export async function pingProjectTarget(project: Project): Promise<{
   let probeUrl = project.endpointUrl;
   try {
     let method: 'GET' | 'HEAD' = 'HEAD';
-    if (project.adapterType === 'kba-sse') {
+    if (project.adapterConfig.healthCheckUrl?.trim()) {
+      probeUrl = project.adapterConfig.healthCheckUrl.trim();
+      method = 'GET';
+    } else if (project.adapterType === 'kba-sse') {
       probeUrl = new URL('/api/health', project.endpointUrl).toString();
       method = 'GET';
     } else if (project.adapterType === 'edp-metrics-api') {

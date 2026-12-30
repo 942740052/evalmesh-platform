@@ -12,7 +12,14 @@ import {
 } from 'lucide-react';
 import type { DataSource, Dataset, DatasetCase, DatasetDetail } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { ConfirmDialog, EmptyState, Modal, PageHeader, formatTime } from '../components/ui';
+import {
+  ConfirmDialog,
+  EmptyState,
+  Modal,
+  PageHeader,
+  SegmentedControl,
+  formatTime,
+} from '../components/ui';
 
 export function DatasetsPage({
   onToast,
@@ -53,12 +60,15 @@ export function DatasetsPage({
     sourceId: '',
   });
 
+  const [caseMode, setCaseMode] = useState<'qa' | 'json'>('qa');
   const [caseForm, setCaseForm] = useState({
     externalId: '',
     query: '',
     expectedAnswer: '',
     keywords: '',
     context: '',
+    inputJson: '{\n  "orderId": "ORD-1001",\n  "amount": 100\n}',
+    expectedJson: '{\n  "assertions": [\n    { "path": "code", "op": "eq", "value": 200 },\n    { "path": "data.status", "op": "eq", "value": "OK" }\n  ]\n}',
     difficulty: 'medium' as 'easy' | 'medium' | 'hard',
   });
 
@@ -138,33 +148,48 @@ export function DatasetsPage({
     e.preventDefault();
     if (!detail) return;
     try {
-      const keywords = caseForm.keywords
-        .split(/[,，、\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      let inputObj: Record<string, unknown>;
+      let expectedObj: Record<string, unknown>;
+      if (caseMode === 'json') {
+        try {
+          inputObj = JSON.parse(caseForm.inputJson) as Record<string, unknown>;
+          expectedObj = JSON.parse(caseForm.expectedJson) as Record<string, unknown>;
+        } catch {
+          onToast('JSON 格式不合法，请检查括号与引号', 'error');
+          return;
+        }
+      } else {
+        const keywords = caseForm.keywords
+          .split(/[,，、\s]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        inputObj = { query: caseForm.query.trim() };
+        expectedObj = {
+          answer: caseForm.expectedAnswer.trim(),
+          ...(keywords.length > 0 ? { keywords } : {}),
+        };
+      }
       await api.addDatasetCases(detail.id, [
         {
           externalId: caseForm.externalId.trim() || undefined,
-          input: { query: caseForm.query.trim() },
-          expected: {
-            answer: caseForm.expectedAnswer.trim(),
-            ...(keywords.length > 0 ? { keywords } : {}),
-          },
+          input: inputObj,
+          expected: expectedObj,
           context: caseForm.context.trim(),
-          tags: ['人工录入'],
+          tags: [caseMode === 'json' ? '通用JSON' : '人工录入'],
           difficulty: caseForm.difficulty,
         },
       ]);
       onToast('评测用例已添加');
       setAddCaseOpen(false);
-      setCaseForm({
+      setCaseForm((prev) => ({
+        ...prev,
         externalId: '',
         query: '',
         expectedAnswer: '',
         keywords: '',
         context: '',
         difficulty: 'medium',
-      });
+      }));
       await loadList();
       await loadDetail(detail.id);
     } catch (err) {
@@ -716,16 +741,65 @@ export function DatasetsPage({
         open={addCaseOpen}
         onClose={() => setAddCaseOpen(false)}
         title={`新增评测用例 · ${detail?.name ?? ''}`}
+        subtitle="支持文本问答模式与通用 JSON 断言模式，覆盖 AI、API、数据服务等全部项目类型"
+        maxWidth="max-w-xl"
       >
-        <form onSubmit={handleAddCase} className="space-y-3.5 text-xs">
+        <form onSubmit={handleAddCase} className="space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              value={caseMode}
+              onChange={setCaseMode}
+              options={[
+                { value: 'qa', label: '文本问答模式' },
+                { value: 'json', label: '通用 JSON 模式' },
+              ]}
+            />
+            {caseMode === 'json' && (
+              <div className="flex flex-wrap gap-1">
+                {[
+                  {
+                    label: 'API 多字段断言',
+                    input: '{\n  "orderId": "ORD-1001"\n}',
+                    expected: '{\n  "assertions": [\n    { "path": "code", "op": "eq", "value": 200 },\n    { "path": "data.status", "op": "eq", "value": "OK" }\n  ]\n}',
+                  },
+                  {
+                    label: '数值精度校验',
+                    input: '{\n  "sku": "SKU-99"\n}',
+                    expected: '{\n  "amount": 199.5,\n  "relTolerancePct": 2\n}',
+                  },
+                  {
+                    label: '正则契约校验',
+                    input: '{\n  "userId": "U-1024"\n}',
+                    expected: '{\n  "field": "ticketNo",\n  "pattern": "^TK-[0-9]{6}$"\n}',
+                  },
+                ].map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() =>
+                      setCaseForm((prev) => ({
+                        ...prev,
+                        inputJson: tpl.input,
+                        expectedJson: tpl.expected,
+                      }))
+                    }
+                    className="rounded-md bg-indigo-50 px-2 py-1 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block font-medium text-slate-700">用例编号（可选）</label>
               <input
                 value={caseForm.externalId}
                 onChange={(e) => setCaseForm({ ...caseForm, externalId: e.target.value })}
-                placeholder="如 CS-009（留空自动生成）"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono focus:border-indigo-500 focus:outline-none"
+                placeholder="如 CASE-001（留空自动生成）"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div>
@@ -746,35 +820,68 @@ export function DatasetsPage({
               </select>
             </div>
           </div>
-          <div>
-            <label className="mb-1 block font-medium text-slate-700">输入问题 / Query *</label>
-            <textarea
-              required
-              rows={2}
-              value={caseForm.query}
-              onChange={(e) => setCaseForm({ ...caseForm, query: e.target.value })}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block font-medium text-slate-700">标准期望回答 *</label>
-            <textarea
-              required
-              rows={2}
-              value={caseForm.expectedAnswer}
-              onChange={(e) => setCaseForm({ ...caseForm, expectedAnswer: e.target.value })}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block font-medium text-slate-700">核心要点关键词（逗号分隔）</label>
-            <input
-              value={caseForm.keywords}
-              onChange={(e) => setCaseForm({ ...caseForm, keywords: e.target.value })}
-              placeholder="如 7天, 原路退回, 免运费"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
+
+          {caseMode === 'qa' ? (
+            <>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">输入问题 / Query *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={caseForm.query}
+                  onChange={(e) => setCaseForm({ ...caseForm, query: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">标准期望回答 *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={caseForm.expectedAnswer}
+                  onChange={(e) => setCaseForm({ ...caseForm, expectedAnswer: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  核心要点关键词（逗号分隔）
+                </label>
+                <input
+                  value={caseForm.keywords}
+                  onChange={(e) => setCaseForm({ ...caseForm, keywords: e.target.value })}
+                  placeholder="如 7天, 原路退回, 免运费"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">输入载荷 Input JSON *</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={caseForm.inputJson}
+                  onChange={(e) => setCaseForm({ ...caseForm, inputJson: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-sky-200"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  期望结果 Expected JSON *（支持 assertions / numeric / pattern）
+                </label>
+                <textarea
+                  required
+                  rows={5}
+                  value={caseForm.expectedJson}
+                  onChange={(e) => setCaseForm({ ...caseForm, expectedJson: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-200"
+                />
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

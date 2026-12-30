@@ -14,6 +14,18 @@ export interface EvalCaseContext {
   latencyMs: number;
 }
 
+function getByPath(obj: unknown, dotPath: string): unknown {
+  if (!dotPath) return obj;
+  return dotPath.split('.').reduce<unknown>((curr, segment) => {
+    if (curr === null || curr === undefined) return undefined;
+    if (Array.isArray(curr) && segment === 'length') return curr.length;
+    if (typeof curr === 'object' && segment in (curr as Record<string, unknown>)) {
+      return (curr as Record<string, unknown>)[segment];
+    }
+    return undefined;
+  }, obj);
+}
+
 function extractPrimaryText(obj: Record<string, unknown>): string {
   for (const key of ['answer', 'text', 'content', 'copy', 'decision', 'label', 'output']) {
     const val = obj[key];
@@ -281,6 +293,157 @@ export function evaluateMetric(metric: MetricDefinition, ctx: EvalCaseContext): 
           reason = `[误拒答] 正向可答用例被误判拒答 (route=${route || 'refuse'})`;
         }
       }
+      break;
+    }
+
+    case 'numeric_tolerance': {
+      const configuredField =
+        typeof metric.config.field === 'string'
+          ? metric.config.field
+          : typeof ctx.expected.numericField === 'string'
+            ? ctx.expected.numericField
+            : typeof ctx.expected.field === 'string' &&
+                Number.isFinite(Number(getByPath(ctx.expected, ctx.expected.field)))
+              ? ctx.expected.field
+              : undefined;
+      const autoField =
+        configuredField ??
+        Object.keys(ctx.expected).find(
+          (k) =>
+            k !== 'absTolerance' &&
+            k !== 'relTolerancePct' &&
+            typeof ctx.expected[k] === 'number',
+        );
+      const expRaw = autoField ? getByPath(ctx.expected, autoField) : undefined;
+      const actRaw = autoField ? getByPath(ctx.actualOutput, autoField) : undefined;
+      const expNum = Number(expRaw);
+      const actNum = Number(actRaw);
+
+      if (!autoField || expRaw === undefined || actRaw === undefined || !Number.isFinite(expNum) || !Number.isFinite(actNum)) {
+        score = 0;
+        reason = `字段 "${autoField ?? 'value'}" 缺失或非有效数值（期望 ${String(expRaw)}，实际 ${String(actRaw)}）`;
+        break;
+      }
+
+      const absTol = Number(ctx.expected.absTolerance ?? metric.config.absTolerance ?? 0);
+      const relTolPct = Number(ctx.expected.relTolerancePct ?? metric.config.relTolerancePct ?? 5);
+      const diff = Math.abs(actNum - expNum);
+      const allowed = Math.max(absTol, Math.abs(expNum) * (relTolPct / 100));
+
+      if (diff <= allowed) {
+        score = 100;
+        reason = `字段 ${autoField}=${actNum} 在误差容限内（期望 ${expNum}，偏差 ${round2(diff)} ≤ 允许 ${round2(allowed)}）`;
+      } else {
+        const excessRatio = (diff - allowed) / Math.max(allowed || 1, Math.abs(expNum) * 0.2 || 1);
+        score = round2(Math.max(0, 100 - excessRatio * 100));
+        reason = `字段 ${autoField}=${actNum} 超出容限（期望 ${expNum}，偏差 ${round2(diff)} > 允许 ${round2(allowed)}）`;
+      }
+      break;
+    }
+
+    case 'regex_match': {
+      const pattern = String(ctx.expected.pattern ?? metric.config.pattern ?? '');
+      const flags = String(ctx.expected.flags ?? metric.config.flags ?? '');
+      const field =
+        typeof metric.config.field === 'string'
+          ? metric.config.field
+          : typeof ctx.expected.patternField === 'string'
+            ? ctx.expected.patternField
+            : typeof ctx.expected.field === 'string'
+              ? ctx.expected.field
+              : undefined;
+      const targetVal = field ? getByPath(ctx.actualOutput, field) : actualText;
+      const targetStr = targetVal === undefined || targetVal === null ? '' : String(targetVal);
+
+      if (!pattern) {
+        score = 0;
+        reason = '未提供正则 pattern 参数';
+        break;
+      }
+      try {
+        const re = new RegExp(pattern, flags);
+        const matched = re.test(targetStr);
+        score = matched ? 100 : 0;
+        reason = matched
+          ? `满足正则契约 /${pattern}/${flags}`
+          : `未匹配正则 /${pattern}/${flags}（实测值：${targetStr.slice(0, 48)}）`;
+      } catch (err) {
+        score = 0;
+        reason = `正则表达式非法：${err instanceof Error ? err.message : pattern}`;
+      }
+      break;
+    }
+
+    case 'field_assertions': {
+      type AssertionRule = {
+        path: string;
+        op: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'contains' | 'exists';
+        value?: unknown;
+      };
+      const rules = (
+        Array.isArray(ctx.expected.assertions)
+          ? ctx.expected.assertions
+          : Array.isArray(metric.config.assertions)
+            ? metric.config.assertions
+            : []
+      ) as AssertionRule[];
+
+      if (rules.length === 0) {
+        score = 100;
+        reason = '未配置断言规则，默认视为结构有效';
+        break;
+      }
+
+      let passedCount = 0;
+      const failures: string[] = [];
+      for (const rule of rules) {
+        const actual = getByPath(ctx.actualOutput, rule.path);
+        let ok = false;
+        switch (rule.op) {
+          case 'exists':
+            ok = actual !== undefined && actual !== null && actual !== '';
+            break;
+          case 'eq':
+            ok = JSON.stringify(actual) === JSON.stringify(rule.value);
+            break;
+          case 'neq':
+            ok = JSON.stringify(actual) !== JSON.stringify(rule.value);
+            break;
+          case 'gt':
+            ok = Number.isFinite(Number(actual)) && Number(actual) > Number(rule.value);
+            break;
+          case 'gte':
+            ok = Number.isFinite(Number(actual)) && Number(actual) >= Number(rule.value);
+            break;
+          case 'lt':
+            ok = Number.isFinite(Number(actual)) && Number(actual) < Number(rule.value);
+            break;
+          case 'lte':
+            ok = Number.isFinite(Number(actual)) && Number(actual) <= Number(rule.value);
+            break;
+          case 'contains':
+            ok =
+              typeof actual === 'string'
+                ? actual.includes(String(rule.value ?? ''))
+                : Array.isArray(actual)
+                  ? actual.some((item) => JSON.stringify(item) === JSON.stringify(rule.value))
+                  : false;
+            break;
+          default:
+            ok = false;
+        }
+        if (ok) {
+          passedCount++;
+        } else {
+          failures.push(`${rule.path} ${rule.op} ${JSON.stringify(rule.value)}（实测 ${JSON.stringify(actual)}）`);
+        }
+      }
+
+      score = round2((passedCount / rules.length) * 100);
+      reason =
+        failures.length === 0
+          ? `全部 ${rules.length} 条通用断言通过`
+          : `通过 ${passedCount}/${rules.length} 条断言；首个失败：${failures[0]}`;
       break;
     }
 

@@ -21,13 +21,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type {
-  Dataset,
-  EvalRun,
-  EvalRunDetail,
-  MetricDefinition,
-  Project,
-  QualityGate,
+import {
+  ADAPTER_TYPE_LABELS,
+  getProjectTypeLabel,
+  type Dataset,
+  type EvalRun,
+  type EvalRunDetail,
+  type MetricDefinition,
+  type Project,
+  type QualityGate,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
 import {
@@ -45,10 +47,12 @@ import {
 export function RunsPage({
   initialRunId,
   openNewOnMount,
+  onNavigate,
   onToast,
 }: {
   initialRunId?: string;
   openNewOnMount?: boolean;
+  onNavigate?: (tab: string, payload?: Record<string, string>) => void;
   onToast: (msg: string, tone?: 'success' | 'error') => void;
 }) {
   const [runs, setRuns] = useState<EvalRun[]>([]);
@@ -430,13 +434,27 @@ export function RunsPage({
         open={newOpen}
         onClose={() => setNewOpen(false)}
         title="发起新评测任务"
-        subtitle="提示：版本号包含 2.3/2.4/rc/pro 将模拟优化版本，包含 bad/fail 将模拟退化版本以验证门禁阻断"
+        subtitle="编排目标项目、待测版本、数据集与评测算子，支持有界并发异步执行与门禁裁决"
         maxWidth="max-w-2xl"
       >
         <form onSubmit={handleStartRun} className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-medium text-slate-700">被测接入项目 *</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="font-medium text-slate-700">被测接入项目 *</label>
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewOpen(false);
+                      onNavigate('projects', { action: 'create' });
+                    }}
+                    className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+                  >
+                    + 注册新项目
+                  </button>
+                )}
+              </div>
               <select
                 required
                 value={runForm.projectId}
@@ -453,25 +471,31 @@ export function RunsPage({
                           : proj?.code === 'proj_mkt_llm'
                             ? datasets.find((d) => d.code.includes('mkt'))
                             : datasets.find((d) => d.code.includes('cs'));
+                  const smartMetrics =
+                    proj?.adapterType === 'kba-sse'
+                      ? ['refusal_citation_guard', 'llm_stream_sla']
+                      : proj?.adapterType === 'edp-metrics-api' || proj?.type === 'data-service'
+                        ? ['json_schema', 'numeric_tolerance', 'latency_sla']
+                        : proj?.type === 'business-api'
+                          ? ['field_assertions', 'json_schema', 'latency_sla']
+                          : proj?.type === 'algorithm'
+                            ? ['exact_match', 'numeric_tolerance', 'latency_sla']
+                            : ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'];
+                  const availableCodes = new Set(metrics.map((m) => m.code));
+                  const filteredSmart = smartMetrics.filter((c) => availableCodes.has(c));
                   setRunForm((prev) => ({
                     ...prev,
                     projectId: pid,
+                    targetVersion: proj?.baselineVersion || prev.targetVersion,
                     datasetId: matchedDs?.id ?? prev.datasetId,
-                    metricCodes:
-                      proj?.code === 'proj_kba_agent'
-                        ? ['refusal_citation_guard', 'llm_stream_sla']
-                        : proj?.code === 'proj_edp_metrics'
-                          ? ['json_schema', 'latency_sla']
-                          : proj?.code === 'proj_risk_scorer'
-                            ? ['exact_match', 'json_schema', 'latency_sla']
-                            : ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'],
+                    metricCodes: filteredSmart.length > 0 ? filteredSmart : prev.metricCodes,
                   }));
                 }}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.code})
+                    {p.name} · [{getProjectTypeLabel(p.type)}]
                   </option>
                 ))}
               </select>
@@ -482,21 +506,38 @@ export function RunsPage({
                 required
                 value={runForm.targetVersion}
                 onChange={(e) => setRunForm({ ...runForm, targetVersion: e.target.value })}
-                placeholder="如 v2.4.0-rc1 或 v2.0.0-bad"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                placeholder="如 v1.2.0 / main / release-202612"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
               />
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {['v2.4.0-rc1', 'v2.2.0', 'v2.0.0-bad'].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setRunForm({ ...runForm, targetVersion: preset })}
-                    className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-indigo-50 hover:text-indigo-700"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
+              {(() => {
+                const selectedProj = projects.find((x) => x.id === runForm.projectId);
+                if (!selectedProj) return null;
+                if (selectedProj.adapterType === 'builtin-simulator') {
+                  return (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] text-slate-400">仿真预设：</span>
+                      {['v2.4.0-rc1', 'v2.2.0', 'v2.0.0-bad'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setRunForm({ ...runForm, targetVersion: preset })}
+                          className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-indigo-50 hover:text-indigo-700"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="mt-1.5 truncate text-[10px] text-slate-500">
+                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700 mr-1.5">
+                      {ADAPTER_TYPE_LABELS[selectedProj.adapterType]}
+                    </span>
+                    <span className="font-mono">{selectedProj.endpointUrl}</span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

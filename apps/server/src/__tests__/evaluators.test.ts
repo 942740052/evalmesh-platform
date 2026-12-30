@@ -200,4 +200,92 @@ describe('Evaluation Engine Operators', () => {
     expect(cited.score).toBe(100);
     expect(cited.passed).toBe(true);
   });
+
+  it('evaluates universal numeric_tolerance, regex_match, and field_assertions operators', () => {
+    const numMetric = baseMetric({
+      code: 'numeric_tolerance',
+      evaluatorType: 'numeric_tolerance',
+      config: { field: 'amount', relTolerancePct: 5 },
+      passThreshold: 85,
+    });
+    const numPass = evaluateMetric(numMetric, {
+      input: {},
+      expected: { amount: 100 },
+      actualOutput: { amount: 104 },
+      latencyMs: 50,
+    });
+    expect(numPass.score).toBe(100);
+    expect(numPass.passed).toBe(true);
+
+    const numFail = evaluateMetric(numMetric, {
+      input: {},
+      expected: { amount: 100 },
+      actualOutput: { amount: 130 },
+      latencyMs: 50,
+    });
+    expect(numFail.score).toBeLessThan(50);
+    expect(numFail.passed).toBe(false);
+
+    const regexMetric = baseMetric({
+      code: 'regex_match',
+      category: 'format',
+      evaluatorType: 'regex_match',
+      passThreshold: 100,
+    });
+    const rePass = evaluateMetric(regexMetric, {
+      input: {},
+      expected: { field: 'ticketNo', pattern: '^TK-[0-9]{6}$' },
+      actualOutput: { ticketNo: 'TK-123456' },
+      latencyMs: 40,
+    });
+    const reFail = evaluateMetric(regexMetric, {
+      input: {},
+      expected: { field: 'ticketNo', pattern: '^TK-[0-9]{6}$' },
+      actualOutput: { ticketNo: 'INVALID' },
+      latencyMs: 40,
+    });
+    expect(rePass.score).toBe(100);
+    expect(reFail.score).toBe(0);
+
+    const assertMetric = baseMetric({
+      code: 'field_assertions',
+      evaluatorType: 'field_assertions',
+      passThreshold: 90,
+    });
+    const assertPass = evaluateMetric(assertMetric, {
+      input: {},
+      expected: {
+        assertions: [
+          { path: 'code', op: 'eq', value: 200 },
+          { path: 'data.status', op: 'eq', value: 'PAID' },
+          { path: 'data.items.length', op: 'gte', value: 2 },
+          { path: 'data.note', op: 'contains', value: 'OK' },
+          { path: 'traceId', op: 'exists' },
+        ],
+      },
+      actualOutput: {
+        code: 200,
+        traceId: 'tr_01',
+        data: { status: 'PAID', items: ['a', 'b'], note: 'settlement OK' },
+      },
+      latencyMs: 60,
+    });
+    expect(assertPass.score).toBe(100);
+    expect(assertPass.passed).toBe(true);
+
+    const assertPartial = evaluateMetric(assertMetric, {
+      input: {},
+      expected: {
+        assertions: [
+          { path: 'code', op: 'eq', value: 200 },
+          { path: 'data.amount', op: 'gt', value: 500 },
+        ],
+      },
+      actualOutput: { code: 200, data: { amount: 120 } },
+      latencyMs: 60,
+    });
+    expect(assertPartial.score).toBe(50);
+    expect(assertPartial.passed).toBe(false);
+    expect(assertPartial.reason).toContain('通过 1/2');
+  });
 });

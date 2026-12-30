@@ -154,7 +154,7 @@ export function App() {
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-xs text-slate-300">
-        正在初始化 EvalMesh-衡脉评测中台 v3.0...
+        正在初始化 EvalMesh-衡脉评测中台 v3.1...
       </div>
     );
   }
@@ -174,7 +174,7 @@ export function App() {
           </div>
           <div>
             <div className="text-sm font-bold tracking-tight text-white">EvalMesh</div>
-            <div className="text-[11px] font-medium text-indigo-300">衡脉评测中台 v3.0</div>
+            <div className="text-[11px] font-medium text-indigo-300">衡脉评测中台 v3.1</div>
           </div>
         </div>
         <button
@@ -240,10 +240,10 @@ export function App() {
         <div className="rounded-xl bg-slate-900/90 p-2.5 ring-1 ring-slate-800">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-400">
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            星河数据中台已联通
+            通用评测与数据中枢运行中
           </div>
           <p className="mt-0.5 text-[10px] leading-relaxed text-slate-400">
-            DWD 样本供给 · Outbox 宽表回流 · Open API 门禁
+            多协议接入 · 通用算子引擎 · 数据双向闭环
           </p>
         </div>
       </div>
@@ -327,7 +327,13 @@ export function App() {
         <main className="flex-1 overflow-x-hidden">
           <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
             {activeTab === 'overview' && <OverviewPage onNavigate={handleNavigate} />}
-            {activeTab === 'projects' && <ProjectsPage onToast={showToast} />}
+            {activeTab === 'projects' && (
+              <ProjectsPage
+                key={`projects-${navPayload?.action === 'create' ? navNonce : 'list'}`}
+                openCreateOnMount={navPayload?.action === 'create'}
+                onToast={showToast}
+              />
+            )}
             {activeTab === 'datasets' && <DatasetsPage onToast={showToast} />}
             {activeTab === 'metrics' && <MetricsPage onToast={showToast} />}
             {activeTab === 'runs' && (
@@ -335,6 +341,7 @@ export function App() {
                 key={`${navPayload?.runId ?? ''}-${navPayload?.action === 'new' ? navNonce : 'list'}`}
                 initialRunId={navPayload?.runId}
                 openNewOnMount={navPayload?.action === 'new'}
+                onNavigate={handleNavigate}
                 onToast={showToast}
               />
             )}

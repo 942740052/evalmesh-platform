@@ -306,7 +306,7 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
       expect(projCnt).toBe(0);
       expect(dsCnt).toBe(0);
       expect(runCnt).toBe(0);
-      expect(metCnt).toBe(9);
+      expect(metCnt).toBe(12);
       expect(gateCnt).toBe(4);
       expect(users.map((u) => u.username)).toEqual(['admin']);
     } finally {
@@ -421,9 +421,9 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
   });
 
   it('supports full v3.0 CRUD lifecycle, deletion guards, alert test, user update, and sanitized backup', async () => {
-    // 0. Health version bumped to 3.0.0
+    // 0. Health version bumped to 3.1.0
     const health = await request(app).get('/api/v1/health');
-    expect(health.body.data.version).toBe('3.0.0');
+    expect(health.body.data.version).toBe('3.1.0');
 
     // 1. Project create & delete
     const projRes = await request(app).post('/api/v1/projects').send({
@@ -604,5 +604,105 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     const backupText = JSON.stringify(backup.body.data);
     expect(backupText).not.toContain('passwordHash');
     expect(backupText).not.toContain('top-secret-jwt-token');
+  });
+
+  it('evaluates ANY custom project type via universal raw-input REST adapter and universal operators', async () => {
+    const extServer = http.createServer(async (req, res) => {
+      if (req.url === '/healthz') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/api/pay/quote') {
+        const chunks: Buffer[] = [];
+        for await (const c of req) chunks.push(Buffer.from(c));
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { orderAmount: number };
+        // Verify raw-input passthrough (no EvalMesh envelope)
+        expect(body.orderAmount).toBe(1000);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            code: 200,
+            ticketNo: 'PAY-202601',
+            amount: 1020,
+            data: { status: 'QUOTED' },
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise<void>((resolve) => extServer.listen(0, '127.0.0.1', () => resolve()));
+    const port = (extServer.address() as { port: number }).port;
+
+    try {
+      const projRes = await request(app).post('/api/v1/projects').send({
+        code: 'proj_custom_pay_gw',
+        name: '跨境支付清算网关',
+        type: 'payment-gateway',
+        adapterType: 'http-json',
+        endpointUrl: `http://127.0.0.1:${port}/api/pay/quote`,
+        adapterConfig: {
+          method: 'POST',
+          bodyMode: 'raw-input',
+          healthCheckUrl: `http://127.0.0.1:${port}/healthz`,
+        },
+      });
+      expect(projRes.status).toBe(201);
+      expect(projRes.body.data.type).toBe('payment-gateway');
+      const projId = projRes.body.data.id as string;
+
+      const ping = await request(app).post(`/api/v1/projects/${projId}/ping`);
+      expect(ping.status).toBe(200);
+      expect(ping.body.data.reachable).toBe(true);
+      expect(ping.body.data.statusText).toContain('/healthz');
+
+      const dsRes = await request(app).post('/api/v1/datasets').send({
+        code: 'ds_pay_quote_v1',
+        name: '支付报价契约评测集',
+        version: 'v1.0.0',
+      });
+      const dsId = dsRes.body.data.id as string;
+      await request(app)
+        .post(`/api/v1/datasets/${dsId}/cases`)
+        .send({
+          cases: [
+            {
+              externalId: 'PAY-01',
+              input: { orderAmount: 1000, currency: 'CNY' },
+              expected: {
+                amount: 1000,
+                relTolerancePct: 3,
+                field: 'ticketNo',
+                pattern: '^PAY-[0-9]{6}$',
+                assertions: [
+                  { path: 'code', op: 'eq', value: 200 },
+                  { path: 'data.status', op: 'eq', value: 'QUOTED' },
+                ],
+              },
+            },
+          ],
+        });
+
+      const runRes = await request(app).post('/api/v1/runs').send({
+        projectId: projId,
+        targetVersion: 'v1.0.0',
+        datasetId: dsId,
+        metricCodes: ['field_assertions', 'numeric_tolerance', 'regex_match', 'latency_sla'],
+        dispatchToSinks: false,
+        waitForCompletion: true,
+      });
+      expect(runRes.status).toBe(201);
+      expect(runRes.body.data.status).toBe('COMPLETED');
+      expect(runRes.body.data.overallScore).toBe(100);
+      expect(runRes.body.data.gateVerdict).toBe('PASS');
+
+      // Cleanup
+      await request(app).delete(`/api/v1/projects/${projId}`);
+      await request(app).delete(`/api/v1/datasets/${dsId}`);
+    } finally {
+      extServer.close();
+    }
   });
 });

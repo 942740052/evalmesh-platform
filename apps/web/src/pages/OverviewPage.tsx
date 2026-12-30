@@ -21,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { PROJECT_TYPE_LABELS, type DashboardOverview } from '@evalmesh/shared';
+import { getProjectTypeLabel, type DashboardOverview } from '@evalmesh/shared';
 import { api } from '../api/client';
 import { EmptyState, LoadingSkeleton, PageHeader, ScorePill, VerdictBadge, formatTime } from '../components/ui';
 
@@ -219,10 +219,10 @@ export function OverviewPage({
         <div className="mb-6">
           <EmptyState
             icon={Sparkles}
-            title="欢迎来到衡脉评测中台 v3.0（纯净生产模式）"
-            description="当前尚未接入任何业务项目或评测记录。请先注册第一个接入项目（支持 KBA SSE、EDP 指标 API、OpenAI 兼容接口或 HTTP JSON），并创建评测数据集即可启动自动化质量门禁。"
+            title="欢迎来到衡脉评测中台 v3.1（纯净生产模式）"
+            description="当前尚未接入任何项目或评测记录。支持接入 AI / RAG / 算法 / 业务微服务 API / 数据服务等任意类型项目，并配置通用断言与门禁规则。"
             actionLabel="注册首个接入项目"
-            onAction={() => onNavigate('projects')}
+            onAction={() => onNavigate('projects', { action: 'create' })}
           />
         </div>
       )}
@@ -315,7 +315,7 @@ export function OverviewPage({
                   <div>
                     <div className="text-sm font-semibold text-slate-900">{p.projectName}</div>
                     <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
-                      <span>{PROJECT_TYPE_LABELS[p.projectType]}</span>
+                      <span>{getProjectTypeLabel(p.projectType)}</span>
                       <span>·</span>
                       <span className="font-mono">基线 {p.baselineVersion}</span>
                     </div>

@@ -116,6 +116,39 @@ export function ensureCoreSystemSeed(db: EvalMeshDB): void {
       0.6,
       60,
     ],
+    [
+      'met_num_tol',
+      'numeric_tolerance',
+      '数值误差精度',
+      '适用于数据服务、价格/风控打分、指标回归等数值型接口（默认相对误差容限 ±5%）',
+      'accuracy',
+      'numeric_tolerance',
+      { relTolerancePct: 5 },
+      1.2,
+      85,
+    ],
+    [
+      'met_regex',
+      'regex_match',
+      '正则格式契约',
+      '通用正则表达式校验，适用于单号、状态码、日期、代码或文本格式规范卡口',
+      'format',
+      'regex_match',
+      {},
+      1.0,
+      100,
+    ],
+    [
+      'met_assertions',
+      'field_assertions',
+      '通用多字段断言',
+      '面向任意 REST/RPC/数据/业务接口，支持 eq/neq/gt/gte/lt/lte/contains/exists 嵌套路径断言',
+      'accuracy',
+      'field_assertions',
+      {},
+      1.4,
+      90,
+    ],
   ] as const;
 
   for (const m of coreMetrics) {
@@ -187,7 +220,7 @@ export function ensureCoreSystemSeed(db: EvalMeshDB): void {
     db.sqlite
       .prepare(
         `INSERT INTO audit_logs (id, actor_username, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
-         VALUES (?, 'admin', 'admin', 'SYSTEM_BOOTSTRAP', 'platform', 'evalmesh-v2.1', 'EvalMesh-衡脉评测中台 v2.1 核心系统初始化完成', 'req_bootstrap', ?)`,
+         VALUES (?, 'admin', 'admin', 'SYSTEM_BOOTSTRAP', 'platform', 'evalmesh-v3.1', 'EvalMesh-衡脉评测中台 v3.1 通用评测中枢初始化完成', 'req_bootstrap', ?)`,
       )
       .run(genId('aud'), now);
   }

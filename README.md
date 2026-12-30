@@ -1,12 +1,12 @@
-# EvalMesh-衡脉评测中台 (v3.0)
+# EvalMesh-衡脉评测中台 (v3.1)
 
-> **统一多项目质量度量与数据中台双向联动的企业级评测中台**  
-> Unified Evaluation Middle Platform bridging Business/AI Projects & Data Middle Platform.
+> **统一多项目质量度量与数据中台双向联动的企业级通用评测中枢**  
+> Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project & Data Middle Platform.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Release](https://img.shields.io/badge/Version-3.0.0-4F46E5)](docs/05-ROADMAP-迭代规划.md)
+[![Release](https://img.shields.io/badge/Version-3.1.0-4F46E5)](docs/05-ROADMAP-迭代规划.md)
 
 ---
 
@@ -15,27 +15,18 @@
 **EvalMesh-衡脉评测中台** 解决多项目（LLM 应用、RAG 知识库、算法/推荐服务、业务 API）评测标准割裂、且与**数据中台**脱节的问题，打通四步质量数据闭环：
 
 1. **数据中台供给（Upstream Sync）**：按血缘快照从数据中台同步黄金评测集与线上抽样集。
-2. **统一评测执行（Composable Evaluation）**：通过多态适配器（含 **KBA SSE** 与 **EDP OpenAPI**）有界并发拨测目标项目，运用 9 大内置指标算子（含 **LLM-as-a-Judge**、`refusal_citation_guard`、`llm_stream_sla`）打分，输出 `PASS` / `WARN` / `BLOCK` 质量门禁裁决。
+2. **统一评测执行（Composable Evaluation）**：通过多态适配器（默认通用 **`http-json`** 支持 `POST`/`GET`/`PUT` 与 `raw-input` 零改造透传、`template` 模板、`openai-compatible`、`kba-sse`、`edp-metrics-api`、`webhook-async`）有界并发拨测**任意类型项目**（预设 8 大场景 + 无限自定义类型），运用 **12 大内置通用算子**（含 `field_assertions` 通用多字段断言、`numeric_tolerance` 数值误差精度、`regex_match` 正则格式契约、**LLM-as-a-Judge**、`refusal_citation_guard`、`llm_stream_sla`）打分，输出 `PASS` / `WARN` / `BLOCK` 质量门禁裁决。
 3. **版本回归对比（A/B & Regression）**：基线版与候选版多维指标与逐条 Case 差异分析，防止线上退化。
 4. **指标回流中台（Downstream Data Sink）**：评测结果按标准数仓宽表 Schema 通过 Outbox 可靠投递回流数据中台（支持 EDP S3 CSV & SHA-256 Manifest 导出），同时支持外部项目将线上异常反馈沉淀回评测集。
 
 ---
 
-## v3.0 生产可用性与 UI/UX 核心亮点
+## v3.1 全类型通用评测中枢 & UI/UX 核心亮点
 
-- **全生命周期 CRUD 与安全护栏**：支持项目/数据集/用例/自定义指标/质量门禁/评测任务/定时巡检/告警通道/数据源/回流通道完整增删改查，内置引用保护拦截（`409 Conflict`）、管理员防自停用/自降权保护。
-- **生产级安全与运维保障**：
-  - `AES-256-GCM` 敏感凭证落盘加密与接口脱敏；
-  - `scrypt` 加盐哈希 + `HMAC` 签名令牌、`EVALMESH_REQUIRE_AUTH=true` 强登录墙、RBAC 4 角色权限隔离与全链路操作审计；
-  - 滑动窗口限流中间件（登录 20 次/5min、Open API 120 次/min，超限返回 `429`）；
-  - `SIGINT` / `SIGTERM` 优雅停机（停止调度器、排空 HTTP 连接、安全关闭 SQLite WAL）；
-  - 一键导出脱敏全平台 JSON 配置备份（`GET /api/v1/auth/backup`）与纯净生产初始化模式（`EVALMESH_SEED_DEMO=false`）。
-- **企业级控制台体验**：
-  - 粘性毛玻璃顶栏、响应式移动端抽屉导航、全局 `Ctrl+K` Command Palette（快速搜索页面、项目、数据集与快捷操作）；
-  - 非阻塞异步评测提交 + 有界并发 Worker 选择器（`1x / 2x / 4x / 8x`）+ 实时进度条 + 任务取消与一键重跑；
-  - 数据集用例检索、难度筛选、在线编辑与 JSONL 一键导出；
-  - 统一 `ConfirmDialog`、`EmptyState`、`LoadingSkeleton`、`Escape`/遮罩关闭弹窗与带图标可关闭 Toast；
-  - 告警通道在线「测试推送」与 Vite 智能分包（零 `> 500 kB` chunk 警告）。
+- **无限项目类型与零改造 REST 接入**：放开项目类型为 8 大通用预设（RAG / LLM / 算法风控 / 业务 API / 数据服务 / 搜索排序 / 工作流 / 通用）+ **任意自定义类型**；默认接入协议升级为 `http-json`，支持直接透传用例 `input` JSON、自定义请求体模板、自定义健康探测 URL 及 `Bearer Token` 新建即加密。
+- **12 大通用与 AI 混合算子**：新增 `numeric_tolerance`（数值误差容限）、`regex_match`（正则格式契约）、`field_assertions`（嵌套路径 `eq/neq/gt/gte/lt/lte/contains/exists` 多字段断言），同一评测用例支持多种算子无冲突混用。
+- **简约高级控制台体验**：全新 `SegmentedControl`（文本问答 / 通用 JSON 双模式用例编辑 + 一键断言模板）、2×3 可视化协议卡片、折叠高级配置、柔和焦点光晕与入场微动画、「发起评测弹窗 → + 注册新项目」无缝闭环。
+- **全生命周期 CRUD 与生产保障**：完整增删改查 + `409 Conflict` 引用/默认/防自停用保护 + 滑动窗口限流（`429`）+ `SIGINT`/`SIGTERM` 优雅停机 + 脱敏 JSON 配置备份 + Vite 智能分包（零 `> 500 kB` 警告）。
 
 ---
 
@@ -77,7 +68,7 @@ npm run build
 # 3. 启动本地开发环境（后端 :4100 + 前端 :5173）
 npm run dev
 
-# 4. 运行类型检查与自动化测试（25/25 通过）
+# 4. 运行类型检查与自动化测试（27/27 通过）
 npm run typecheck
 npm test
 

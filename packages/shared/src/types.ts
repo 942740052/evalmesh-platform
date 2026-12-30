@@ -25,7 +25,10 @@ export interface ApiResponse<T> {
 
 export interface AdapterConfig {
   simulatorProfile?: 'cs-rag' | 'risk-scorer' | 'marketing-llm';
-  method?: 'POST' | 'GET';
+  method?: 'POST' | 'GET' | 'PUT';
+  bodyMode?: 'raw-input' | 'evalmesh-envelope' | 'template';
+  requestBodyTemplate?: string;
+  healthCheckUrl?: string;
   headers?: Record<string, string>;
   timeoutMs?: number;
   responseTextPath?: string;

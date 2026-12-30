@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Gauge, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   EVALUATOR_TYPES,
+  EVALUATOR_TYPE_LABELS,
   METRIC_CATEGORIES,
   METRIC_CATEGORY_LABELS,
   type EvaluatorType,
@@ -30,10 +31,20 @@ export function MetricsPage({
     name: '',
     description: '',
     category: 'accuracy' as MetricCategory,
-    evaluatorType: 'keyword_coverage' as EvaluatorType,
+    evaluatorType: 'field_assertions' as EvaluatorType,
+    configJson: '{\n  "assertions": [\n    { "path": "code", "op": "eq", "value": 200 }\n  ]\n}',
     defaultWeight: 1.0,
     passThreshold: 75,
   });
+
+  const EVALUATOR_CONFIG_TEMPLATES: Partial<Record<EvaluatorType, string>> = {
+    numeric_tolerance: '{\n  "field": "amount",\n  "relTolerancePct": 2\n}',
+    regex_match: '{\n  "field": "ticketNo",\n  "pattern": "^TK-[0-9]{6}$"\n}',
+    field_assertions: '{\n  "assertions": [\n    { "path": "code", "op": "eq", "value": 200 }\n  ]\n}',
+    exact_match: '{\n  "field": "decision"\n}',
+    latency_sla: '{\n  "targetMs": 400,\n  "maxMs": 1500\n}',
+    llm_judge: '{\n  "rubric": "事实准确性、完整性与合规性"\n}',
+  };
 
   const [gForm, setGForm] = useState({
     name: '',
@@ -61,8 +72,26 @@ export function MetricsPage({
 
   const handleCreateMetric = async (e: React.FormEvent) => {
     e.preventDefault();
+    let parsedConfig: Record<string, unknown> = {};
+    if (mForm.configJson.trim()) {
+      try {
+        parsedConfig = JSON.parse(mForm.configJson) as Record<string, unknown>;
+      } catch {
+        onToast('算子参数配置 JSON 格式不合法', 'error');
+        return;
+      }
+    }
     try {
-      await api.createMetric(mForm);
+      await api.createMetric({
+        code: mForm.code,
+        name: mForm.name,
+        description: mForm.description,
+        category: mForm.category,
+        evaluatorType: mForm.evaluatorType,
+        config: parsedConfig,
+        defaultWeight: mForm.defaultWeight,
+        passThreshold: mForm.passThreshold,
+      });
       onToast(`指标算子「${mForm.name}」创建成功`);
       setMetricOpen(false);
       setMForm({ ...mForm, code: '', name: '', description: '' });
@@ -322,14 +351,19 @@ export function MetricsPage({
               <label className="mb-1 block font-medium text-slate-700">底层算子引擎</label>
               <select
                 value={mForm.evaluatorType}
-                onChange={(e) =>
-                  setMForm({ ...mForm, evaluatorType: e.target.value as EvaluatorType })
-                }
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+                onChange={(e) => {
+                  const next = e.target.value as EvaluatorType;
+                  setMForm({
+                    ...mForm,
+                    evaluatorType: next,
+                    configJson: EVALUATOR_CONFIG_TEMPLATES[next] ?? '{}',
+                  });
+                }}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               >
                 {EVALUATOR_TYPES.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {EVALUATOR_TYPE_LABELS[t]} ({t})
                   </option>
                 ))}
               </select>
@@ -355,6 +389,15 @@ export function MetricsPage({
                 className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">算子参数配置 (JSON，可选)</label>
+            <textarea
+              rows={3}
+              value={mForm.configJson}
+              onChange={(e) => setMForm({ ...mForm, configJson: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-slate-950 p-2.5 font-mono text-[11px] leading-relaxed text-emerald-200"
+            />
           </div>
           <div>
             <label className="mb-1 block font-medium text-slate-700">说明</label>

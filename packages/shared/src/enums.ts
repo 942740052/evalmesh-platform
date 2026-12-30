@@ -1,5 +1,15 @@
-export const PROJECT_TYPES = ['rag', 'llm-app', 'algorithm', 'business-api'] as const;
-export type ProjectType = (typeof PROJECT_TYPES)[number];
+export const PROJECT_TYPES = [
+  'rag',
+  'llm-app',
+  'algorithm',
+  'business-api',
+  'data-service',
+  'search-engine',
+  'workflow',
+  'general',
+] as const;
+export type PresetProjectType = (typeof PROJECT_TYPES)[number];
+export type ProjectType = string;
 
 export const ADAPTER_TYPES = [
   'builtin-simulator',
@@ -35,8 +45,25 @@ export const EVALUATOR_TYPES = [
   'safety_guard',
   'llm_judge',
   'refusal_citation_guard',
+  'numeric_tolerance',
+  'regex_match',
+  'field_assertions',
 ] as const;
 export type EvaluatorType = (typeof EVALUATOR_TYPES)[number];
+
+export const EVALUATOR_TYPE_LABELS: Record<EvaluatorType, string> = {
+  exact_match: '精确决策匹配',
+  keyword_coverage: '核心要点覆盖',
+  semantic_similarity: '语义相似度 F1',
+  json_schema: '结构化字段契约',
+  latency_sla: '响应延迟 SLA',
+  safety_guard: '安全合规红线',
+  llm_judge: 'LLM 裁判多维质检',
+  refusal_citation_guard: '拒答闸与引用溯源',
+  numeric_tolerance: '数值误差精度',
+  regex_match: '正则格式契约',
+  field_assertions: '通用多字段断言',
+};
 
 export const ALERT_CHANNEL_TYPES = ['feishu', 'dingtalk', 'wecom', 'webhook', 'mock-im'] as const;
 export type AlertChannelType = (typeof ALERT_CHANNEL_TYPES)[number];
@@ -84,12 +111,20 @@ export const ERROR_CODES = {
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
-export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
+export const PROJECT_TYPE_LABELS: Record<PresetProjectType, string> = {
   rag: 'RAG 知识问答',
   'llm-app': '大模型应用',
   algorithm: '算法/风控模型',
   'business-api': '核心业务接口',
+  'data-service': '数据服务/指标',
+  'search-engine': '搜索/推荐排序',
+  workflow: '工作流/Agent',
+  general: '通用服务/自定义',
 };
+
+export function getProjectTypeLabel(type: string): string {
+  return (PROJECT_TYPE_LABELS as Record<string, string>)[type] ?? type;
+}
 
 export const ADAPTER_TYPE_LABELS: Record<AdapterType, string> = {
   'builtin-simulator': '内置高拟真模拟器',
