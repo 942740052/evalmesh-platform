@@ -5,7 +5,11 @@ import {
   Download,
   Eye,
   Play,
+  PlayCircle,
   RefreshCw,
+  RotateCw,
+  Square,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -27,6 +31,9 @@ import type {
 } from '@evalmesh/shared';
 import { api } from '../api/client';
 import {
+  ConfirmDialog,
+  EmptyState,
+  LoadingSkeleton,
   Modal,
   PageHeader,
   RunStatusBadge,
@@ -57,6 +64,9 @@ export function RunsPage({
   const [newOpen, setNewOpen] = useState(Boolean(openNewOnMount));
   const [selectedRun, setSelectedRun] = useState<EvalRunDetail | null>(null);
   const [failedOnly, setFailedOnly] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<EvalRun | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [runForm, setRunForm] = useState({
     projectId: '',
@@ -65,6 +75,7 @@ export function RunsPage({
     gateId: '',
     metricCodes: ['semantic_similarity', 'keyword_coverage', 'latency_sla', 'safety_guard'],
     dispatchToSinks: true,
+    concurrency: 4,
   });
 
   const loadRuns = async () => {
@@ -153,20 +164,60 @@ export function RunsPage({
 
   const handleStartRun = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       const created = await api.createRun({
         ...runForm,
         triggerSource: 'console',
-        waitForCompletion: true,
+        waitForCompletion: false,
       });
-      onToast(
-        `评测任务 ${created.runNo} 已完成：综合得分 ${created.overallScore.toFixed(1)}，门禁 ${created.gateVerdict}，并已触发数据中台回流`,
-      );
+      onToast(`评测任务 ${created.runNo} 已异步提交，正在并发执行中...`);
       setNewOpen(false);
       await loadRuns();
-      await openRunDetail(created.id);
     } catch (err) {
       onToast(err instanceof Error ? err.message : '启动评测失败', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelRun = async (run: EvalRun) => {
+    try {
+      await api.cancelRun(run.id);
+      onToast(`已发送取消指令：${run.runNo}`);
+      await loadRuns();
+      if (selectedRun?.id === run.id) await openRunDetail(run.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '取消任务失败', 'error');
+    }
+  };
+
+  const handleRerun = async (run: EvalRun) => {
+    try {
+      const created = await api.rerunRun(run.id, {
+        waitForCompletion: false,
+        concurrency: runForm.concurrency,
+      });
+      onToast(`已基于 ${run.runNo} 发起重跑任务 ${created.runNo}`);
+      await loadRuns();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '重跑任务失败', 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteRun(deleteTarget.id);
+      onToast(`已删除评测任务 ${deleteTarget.runNo}`);
+      if (selectedRun?.id === deleteTarget.id) setSelectedRun(null);
+      setDeleteTarget(null);
+      await loadRuns();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除任务失败', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -241,27 +292,46 @@ export function RunsPage({
       </div>
 
       {/* Runs Table */}
+      {loading && runs.length === 0 ? (
+        <LoadingSkeleton variant="table" count={5} />
+      ) : runs.length === 0 ? (
+        <EmptyState
+          icon={PlayCircle}
+          title="暂无评测执行记录"
+          description="选择任意接入项目、版本与数据集，即可发起非阻塞异步评测任务并实时查看并发进度条与门禁裁决。"
+          actionLabel="发起首个评测任务"
+          onAction={() => setNewOpen(true)}
+        />
+      ) : (
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="px-5 py-3 font-medium">任务编号</th>
-                <th className="px-4 py-3 font-medium">项目 / 版本</th>
-                <th className="px-4 py-3 font-medium">评测数据集 & 血缘</th>
-                <th className="px-4 py-3 font-medium">状态</th>
-                <th className="px-4 py-3 font-medium">综合得分</th>
-                <th className="px-4 py-3 font-medium">通过率</th>
-                <th className="px-4 py-3 font-medium">Avg / P95 延迟</th>
-                <th className="px-4 py-3 font-medium">门禁裁决</th>
-                <th className="px-4 py-3 font-medium">触发来源</th>
-                <th className="px-4 py-3 font-medium">操作</th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">任务编号</th>
+                <th className="px-3 py-2.5 font-medium">项目 / 版本</th>
+                <th className="px-3 py-2.5 font-medium">数据集 / 血缘</th>
+                <th className="px-3 py-2.5 font-medium">执行状态 / 进度</th>
+                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">得分</th>
+                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">通过率</th>
+                <th className="px-3 py-2.5 font-medium whitespace-nowrap">Avg / P95</th>
+                <th className="px-3 py-2.5 font-medium whitespace-nowrap">门禁裁决</th>
+                <th className="px-2.5 py-2.5 font-medium whitespace-nowrap">来源</th>
+                <th className="px-3 py-2.5 font-medium whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {runs.map((run) => (
+              {runs.map((run) => {
+                const isActive = run.status === 'RUNNING' || run.status === 'QUEUED';
+                const pct =
+                  run.totalCases > 0
+                    ? Math.min(100, Math.round((run.completedCases / run.totalCases) * 100))
+                    : 0;
+                return (
                 <tr key={run.id} className="hover:bg-slate-50/70 transition">
-                  <td className="px-5 py-3 font-mono font-semibold text-indigo-700">{run.runNo}</td>
+                  <td className="px-5 py-3 font-mono font-semibold text-indigo-700 whitespace-nowrap">
+                    {run.runNo}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-slate-900">{run.projectName}</div>
                     <div className="font-mono text-[11px] text-slate-500">{run.targetVersion}</div>
@@ -272,9 +342,24 @@ export function RunsPage({
                       {run.lineageSnapshotId ?? run.datasetVersion}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <RunStatusBadge status={run.status} />
-                    <div className="mt-1 text-[10px] text-slate-400 tabular-nums">
+                  <td className="px-4 py-3 min-w-[130px]">
+                    <div className="flex items-center gap-1.5">
+                      <RunStatusBadge status={run.status} />
+                      <span className="text-[10px] text-slate-500 tabular-nums">{pct}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isActive
+                            ? 'bg-indigo-500 animate-pulse'
+                            : run.status === 'FAILED'
+                              ? 'bg-rose-500'
+                              : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
                       {run.completedCases}/{run.totalCases} 条
                     </div>
                   </td>
@@ -284,7 +369,7 @@ export function RunsPage({
                   <td className="px-4 py-3 tabular-nums text-slate-700">
                     {run.passRate.toFixed(1)}%
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600">
+                  <td className="px-4 py-3 tabular-nums text-slate-600 whitespace-nowrap">
                     {run.avgLatencyMs} / {run.p95LatencyMs} ms
                   </td>
                   <td className="px-4 py-3">
@@ -296,20 +381,49 @@ export function RunsPage({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      onClick={() => openRunDetail(run.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      查看报告
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openRunDetail(run.id)}
+                        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        报告
+                      </button>
+                      {isActive ? (
+                        <button
+                          onClick={() => handleCancelRun(run)}
+                          className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100"
+                          title="取消运行中任务"
+                        >
+                          <Square className="h-3 w-3" />
+                          取消
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleRerun(run)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                          title="一键重跑该配置"
+                        >
+                          <RotateCw className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setDeleteTarget(run)}
+                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                        title="删除任务记录"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
+      )}
 
       {/* New Run Modal */}
       <Modal
@@ -444,15 +558,31 @@ export function RunsPage({
             </div>
           </div>
 
-          <label className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-slate-700 ring-1 ring-slate-200/70">
-            <input
-              type="checkbox"
-              checked={runForm.dispatchToSinks}
-              onChange={(e) => setRunForm({ ...runForm, dispatchToSinks: e.target.checked })}
-              className="rounded border-slate-300 text-indigo-600"
-            />
-            <span>评测完成后自动组装宽表事件回流至上游/下游已启用的星河数据中台 Sink</span>
-          </label>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-slate-700 ring-1 ring-slate-200/70">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={runForm.dispatchToSinks}
+                onChange={(e) => setRunForm({ ...runForm, dispatchToSinks: e.target.checked })}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              <span>完成后自动组装宽表事件回流至星河数据中台 Sink</span>
+            </label>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="text-[11px] text-slate-500">并发数</span>
+              <select
+                value={runForm.concurrency}
+                onChange={(e) => setRunForm({ ...runForm, concurrency: Number(e.target.value) })}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[11px]"
+              >
+                {[1, 2, 4, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {n}x
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -464,10 +594,11 @@ export function RunsPage({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               <Play className="h-3.5 w-3.5" />
-              立即执行评测
+              {submitting ? '正在提交...' : '异步发起评测'}
             </button>
           </div>
         </form>
@@ -487,7 +618,23 @@ export function RunsPage({
       >
         {selectedRun && (
           <div className="space-y-5 text-xs">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {(selectedRun.status === 'RUNNING' || selectedRun.status === 'QUEUED') && (
+                <button
+                  onClick={() => handleCancelRun(selectedRun)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  取消当前任务
+                </button>
+              )}
+              <button
+                onClick={() => handleRerun(selectedRun)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                重跑此配置
+              </button>
               <button
                 onClick={() => handleExportMarkdown(selectedRun)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
@@ -690,6 +837,15 @@ export function RunsPage({
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除评测记录「${deleteTarget?.runNo ?? ''}」`}
+        description="将同时清理该任务关联的逐条用例结果与回流投递日志，确认删除？"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -145,6 +145,26 @@ export function createDataMeshRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { id: row.id, enabled: Boolean(nextEnabled) });
   });
 
+  router.delete('/sources/:id', requireRole('admin', 'data_eng'), (req, res, next) => {
+    const id = String(req.params.id);
+    const result = db.sqlite.prepare(`DELETE FROM data_sources WHERE id = ?`).run(id);
+    if (result.changes === 0) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '数据源不存在'));
+      return;
+    }
+    sendSuccess(req, res, { id, deleted: true });
+  });
+
+  router.delete('/sinks/:id', requireRole('admin', 'data_eng'), (req, res, next) => {
+    const id = String(req.params.id);
+    const result = db.sqlite.prepare(`DELETE FROM data_sinks WHERE id = ?`).run(id);
+    if (result.changes === 0) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '回流通道不存在'));
+      return;
+    }
+    sendSuccess(req, res, { id, deleted: true });
+  });
+
   router.get('/events', (req, res) => {
     const rows = db.sqlite
       .prepare(
@@ -178,7 +198,7 @@ export function createDataMeshRouter(db: EvalMeshDB): Router {
 
   router.post('/events/:id/retry', async (req, res, next) => {
     try {
-      const updated = await retrySinkEvent(db, req.params.id);
+      const updated = await retrySinkEvent(db, String(req.params.id));
       if (!updated) {
         next(new AppError(404, ERROR_CODES.NOT_FOUND, '投递事件不存在'));
         return;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CalendarClock, Play, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { BellRing, CalendarClock, Play, Plus, RefreshCw, Send, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   ALERT_CHANNEL_LABELS,
   ALERT_CHANNEL_TYPES,
@@ -12,7 +12,7 @@ import {
   type Project,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { Modal, PageHeader, VerdictBadge, formatTime } from '../components/ui';
+import { ConfirmDialog, Modal, PageHeader, VerdictBadge, formatTime } from '../components/ui';
 
 export function GovernancePage({
   onToast,
@@ -28,8 +28,15 @@ export function GovernancePage({
   const [metrics, setMetrics] = useState<MetricDefinition[]>([]);
 
   const [triggeringId, setTriggeringId] = useState<string | null>(null);
+  const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
   const [scheduleModal, setScheduleModal] = useState(false);
   const [channelModal, setChannelModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'schedule' | 'channel';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [sForm, setSForm] = useState({
     name: '',
@@ -137,6 +144,43 @@ export function GovernancePage({
       void loadAll();
     } catch (err) {
       onToast(err instanceof Error ? err.message : '创建告警通道失败', 'error');
+    }
+  };
+
+  const handleTestChannel = async (ch: AlertChannel) => {
+    setTestingChannelId(ch.id);
+    try {
+      const res = await api.testAlertChannel(ch.id);
+      onToast(
+        res.status === 'SENT'
+          ? `测试推送成功（${ch.name}）：${res.responseText}`
+          : `测试推送失败（${ch.name}）：${res.responseText}`,
+        res.status === 'SENT' ? 'success' : 'error',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '测试推送失败', 'error');
+    } finally {
+      setTestingChannelId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.type === 'schedule') {
+        await api.deleteSchedule(deleteTarget.id);
+        onToast(`已删除定时巡检计划「${deleteTarget.name}」`);
+      } else {
+        await api.deleteAlertChannel(deleteTarget.id);
+        onToast(`已删除告警通道「${deleteTarget.name}」`);
+      }
+      setDeleteTarget(null);
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除失败', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -256,6 +300,13 @@ export function GovernancePage({
                     <Play className="h-3 w-3" />
                     {triggeringId === sch.id ? '巡检中...' : '立即执行巡检'}
                   </button>
+                  <button
+                    onClick={() => setDeleteTarget({ type: 'schedule', id: sch.id, name: sch.name })}
+                    className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                    title="删除巡检计划"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -295,11 +346,30 @@ export function GovernancePage({
                   {ch.enabled ? '已启用' : '已停用'}
                 </button>
               </div>
-              <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500">
-                <span>触发条件：</span>
-                {ch.triggerOn.map((v) => (
-                  <VerdictBadge key={v} verdict={v} />
-                ))}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2">
+                  <span>触发条件：</span>
+                  {ch.triggerOn.map((v) => (
+                    <VerdictBadge key={v} verdict={v} />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleTestChannel(ch)}
+                    disabled={testingChannelId === ch.id}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    <Send className="h-3 w-3" />
+                    {testingChannelId === ch.id ? '测试中...' : '测试推送'}
+                  </button>
+                  <button
+                    onClick={() => setDeleteTarget({ type: 'channel', id: ch.id, name: ch.name })}
+                    className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                    title="删除告警通道"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -518,6 +588,15 @@ export function GovernancePage({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除${deleteTarget?.type === 'schedule' ? '定时巡检计划' : '告警通道'}「${deleteTarget?.name ?? ''}」`}
+        description="删除后将立即停止关联调度或告警推送，且无法恢复。确认删除？"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

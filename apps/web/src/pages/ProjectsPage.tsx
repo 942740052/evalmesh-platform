@@ -3,13 +3,17 @@ import {
   Check,
   Code2,
   Copy,
+  FolderGit2,
   KeyRound,
+  PauseCircle,
+  PlayCircle,
   Plus,
   Radio,
   RefreshCw,
   Search,
   Server,
   Settings2,
+  Trash2,
 } from 'lucide-react';
 import {
   ADAPTER_TYPES,
@@ -21,7 +25,15 @@ import {
   type ProjectType,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { Modal, PageHeader, ScorePill, VerdictBadge } from '../components/ui';
+import {
+  ConfirmDialog,
+  EmptyState,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+  ScorePill,
+  VerdictBadge,
+} from '../components/ui';
 
 export function ProjectsPage({
   onToast,
@@ -44,6 +56,8 @@ export function ProjectsPage({
     authHeader: '',
   });
   const [guideProject, setGuideProject] = useState<Project | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [pingResult, setPingResult] = useState<
     Record<string, { reachable: boolean; latencyMs: number; statusText: string }>
   >({});
@@ -131,6 +145,32 @@ export function ProjectsPage({
       void load();
     } catch (err) {
       onToast(err instanceof Error ? err.message : '重置失败', 'error');
+    }
+  };
+
+  const handleToggleStatus = async (p: Project) => {
+    const nextStatus = p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+    try {
+      await api.updateProject(p.id, { status: nextStatus });
+      onToast(`项目「${p.name}」已${nextStatus === 'ACTIVE' ? '恢复运行' : '暂停接入'}`);
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '切换状态失败', 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteProject(deleteTarget.id);
+      onToast(`已删除接入项目「${deleteTarget.name}」及其关联记录`);
+      setDeleteTarget(null);
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除项目失败（需管理员权限）', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -249,13 +289,29 @@ export function ProjectsPage({
       </div>
 
       {/* Project Cards */}
+      {loading && projects.length === 0 ? (
+        <LoadingSkeleton variant="cards" count={4} />
+      ) : projects.length === 0 ? (
+        <EmptyState
+          icon={FolderGit2}
+          title="暂无符合条件的接入项目"
+          description="点击右上角或下方按钮注册业务服务、AI Agent 或数据中台指标接口，自动签发专属 Open API Key。"
+          actionLabel="注册新接入项目"
+          onAction={() => setCreateOpen(true)}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {projects.map((p) => {
           const ping = pingResult[p.id];
+          const isPaused = p.status === 'PAUSED';
           return (
             <div
               key={p.id}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:border-indigo-200 transition"
+              className={`rounded-2xl border bg-white p-5 shadow-xs transition ${
+                isPaused
+                  ? 'border-slate-200 opacity-85'
+                  : 'border-slate-200/80 hover:border-indigo-200 hover:shadow-sm'
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -267,6 +323,11 @@ export function ProjectsPage({
                     <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
                       {p.environment}
                     </span>
+                    {isPaused && (
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">
+                        已暂停
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 font-mono text-xs text-slate-400">
                     {p.code} · 负责人：{p.owner} · 基线版本：{p.baselineVersion}
@@ -342,6 +403,18 @@ export function ProjectsPage({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
+                    onClick={() => handleToggleStatus(p)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+                    title={isPaused ? '恢复项目接入' : '暂停项目接入'}
+                  >
+                    {isPaused ? (
+                      <PlayCircle className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <PauseCircle className="h-3.5 w-3.5 text-amber-500" />
+                    )}
+                    {isPaused ? '恢复' : '暂停'}
+                  </button>
+                  <button
                     onClick={() => openEditModal(p)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
                   >
@@ -362,12 +435,29 @@ export function ProjectsPage({
                     <Code2 className="h-3.5 w-3.5" />
                     SDK / CI 接入指引
                   </button>
+                  <button
+                    onClick={() => setDeleteTarget(p)}
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
+                    title="删除项目"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
           );
         })}
       </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除接入项目「${deleteTarget?.name ?? ''}」`}
+        description="删除后将级联清理该项目下的全部历史评测任务、线上反馈记录与关联定时巡检计划，且无法恢复。确认继续？"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
       {/* Create Project Modal */}
       <Modal

@@ -157,6 +157,67 @@ export async function dispatchGateAlerts(db: EvalMeshDB, run: EvalRun): Promise<
   return sentCount;
 }
 
+export async function testAlertChannel(ch: AlertChannel): Promise<{
+  channelId: string;
+  channelName: string;
+  channelType: AlertChannel['channelType'];
+  status: 'SENT' | 'FAILED';
+  responseText: string;
+  testedAt: string;
+}> {
+  const testedAt = nowIso();
+  if (ch.channelType === 'mock-im') {
+    return {
+      channelId: ch.id,
+      channelName: ch.name,
+      channelType: ch.channelType,
+      status: 'SENT',
+      responseText: '内置仿真告警通道连通正常（已模拟发送测试卡片）',
+      testedAt,
+    };
+  }
+
+  const title = `[EvalMesh 连通性测试] ${ch.name}`;
+  const content = `这是一条来自衡脉评测中台 v3.0 的告警通道测试消息。\n发送时间：${testedAt}`;
+  const payload =
+    ch.channelType === 'feishu'
+      ? { msg_type: 'text', content: { text: `${title}\n${content}` } }
+      : ch.channelType === 'dingtalk' || ch.channelType === 'wecom'
+        ? { msgtype: 'text', text: { content: `${title}\n${content}` } }
+        : { type: 'test', title, content, testedAt };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(ch.webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const respText = (await res.text()).slice(0, 300);
+    return {
+      channelId: ch.id,
+      channelName: ch.name,
+      channelType: ch.channelType,
+      status: res.ok ? 'SENT' : 'FAILED',
+      responseText: `HTTP ${res.status}: ${respText || 'OK'}`,
+      testedAt,
+    };
+  } catch (err) {
+    return {
+      channelId: ch.id,
+      channelName: ch.name,
+      channelType: ch.channelType,
+      status: 'FAILED',
+      responseText: err instanceof Error ? err.message : 'Webhook 测试推送失败',
+      testedAt,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function renderRunMarkdownReport(detail: EvalRunDetail): string {
   const lines: string[] = [
     `# EvalMesh-衡脉评测质量报告 · ${detail.runNo}`,

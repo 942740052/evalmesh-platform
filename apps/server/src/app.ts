@@ -13,6 +13,7 @@ import {
   sendSuccess,
 } from './middleware/context.js';
 import { authContextMiddleware, autoAuditMiddleware } from './middleware/auth.js';
+import { createRateLimiter } from './middleware/rate-limit.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createDashboardRouter } from './routes/dashboard.js';
 import { createProjectsRouter } from './routes/projects.js';
@@ -37,11 +38,24 @@ export function createApp(db: EvalMeshDB): Express {
     sendSuccess(req, res, {
       service: 'EvalMesh-衡脉评测中台',
       status: 'UP',
-      version: '2.1.0',
+      version: '3.0.0',
       uptimeSec: Math.round(process.uptime()),
     });
   });
 
+  const loginLimiter = createRateLimiter({
+    windowMs: 5 * 60_000,
+    max: 20,
+    message: '登录尝试过于频繁，请 5 分钟后再试',
+  });
+  const openApiLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 120,
+    keyFn: (req) => req.header('x-evalmesh-key') || req.ip || 'unknown',
+    message: 'Open API 调用频率超限（120次/分钟），请稍后重试',
+  });
+
+  app.post('/api/v1/auth/login', loginLimiter);
   app.use('/api/v1/auth', createAuthRouter(db));
   app.use('/api/v1/dashboard', createDashboardRouter(db));
   app.use('/api/v1/projects', createProjectsRouter(db));
@@ -50,7 +64,7 @@ export function createApp(db: EvalMeshDB): Express {
   app.use('/api/v1/runs', createRunsRouter(db));
   app.use('/api/v1/datamesh', createDataMeshRouter(db));
   app.use('/api/v1/governance', createGovernanceRouter(db));
-  app.use('/api/v1/open', createOpenApiRouter(db));
+  app.use('/api/v1/open', openApiLimiter, createOpenApiRouter(db));
 
   // Optional single-process mode (ideal for 2C2G Aliyun deployment): serve compiled React SPA directly
   if (process.env.SERVE_STATIC_WEB === 'true') {

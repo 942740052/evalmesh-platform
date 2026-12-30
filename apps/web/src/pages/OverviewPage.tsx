@@ -23,7 +23,7 @@ import {
 } from 'recharts';
 import { PROJECT_TYPE_LABELS, type DashboardOverview } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { PageHeader, ScorePill, VerdictBadge, formatTime } from '../components/ui';
+import { EmptyState, LoadingSkeleton, PageHeader, ScorePill, VerdictBadge, formatTime } from '../components/ui';
 
 export function OverviewPage({
   onNavigate,
@@ -52,8 +52,12 @@ export function OverviewPage({
 
   if (loading && !data) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-        正在加载评测中台全景数据...
+      <div>
+        <PageHeader
+          title="衡脉总览驾驶舱"
+          description="实时洞察各业务项目评测健康度、发布门禁态势以及与星河数据中台的双向数据联动闭环"
+        />
+        <LoadingSkeleton variant="overview" />
       </div>
     );
   }
@@ -209,6 +213,19 @@ export function OverviewPage({
           </div>
         </div>
       </div>
+
+      {/* Onboarding Empty State for clean production DB */}
+      {data.kpis.totalProjects === 0 && data.kpis.totalRuns === 0 && (
+        <div className="mb-6">
+          <EmptyState
+            icon={Sparkles}
+            title="欢迎来到衡脉评测中台 v3.0（纯净生产模式）"
+            description="当前尚未接入任何业务项目或评测记录。请先注册第一个接入项目（支持 KBA SSE、EDP 指标 API、OpenAI 兼容接口或 HTTP JSON），并创建评测数据集即可启动自动化质量门禁。"
+            actionLabel="注册首个接入项目"
+            onAction={() => onNavigate('projects')}
+          />
+        </div>
+      )}
 
       {/* Main Grid: Trend Chart + Project Health */}
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">

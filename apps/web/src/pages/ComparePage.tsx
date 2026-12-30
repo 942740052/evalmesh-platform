@@ -24,7 +24,7 @@ import {
 } from 'recharts';
 import type { EvalRun, RunComparison } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { PageHeader, ScorePill, VerdictBadge } from '../components/ui';
+import { EmptyState, PageHeader, ScorePill, VerdictBadge } from '../components/ui';
 
 export function ComparePage({
   onToast,
@@ -97,6 +97,14 @@ export function ComparePage({
       />
 
       {/* Selector Bar */}
+      {runs.length < 2 ? (
+        <EmptyState
+          icon={GitCompareArrows}
+          title="暂未满足双版本对比条件"
+          description="多版本回归分析需要至少 2 次已完成的评测任务。请先在「评测执行中心」完成基线版本与候选版本的评测。"
+        />
+      ) : (
+      <>
       <div className="mb-6 grid grid-cols-1 gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs md:grid-cols-11 md:items-end">
         <div className="md:col-span-5">
           <label className="mb-1.5 block text-xs font-semibold text-slate-600">
@@ -368,6 +376,8 @@ export function ComparePage({
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

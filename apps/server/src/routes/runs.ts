@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ERROR_CODES, createRunSchema, type EvalCaseResult } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
+import { requireRole } from '../middleware/auth.js';
 import { compareEvalRuns } from '../engine/comparator.js';
 import { renderRunMarkdownReport } from '../engine/governance.js';
 import {
@@ -70,7 +71,7 @@ export function createRunsRouter(db: EvalMeshDB): Router {
   });
 
   router.get('/:id', (req, res, next) => {
-    const run = getRunById(db, req.params.id);
+    const run = getRunById(db, String(req.params.id));
     if (!run) {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测任务不存在'));
       return;
@@ -185,6 +186,52 @@ export function createRunsRouter(db: EvalMeshDB): Router {
     }
 
     sendSuccess(req, res, { id, cancelled: true });
+  });
+
+  router.post('/:id/rerun', async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const original = getRunById(db, id);
+      if (!original) {
+        next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测任务不存在'));
+        return;
+      }
+      const body = (req.body ?? {}) as {
+        waitForCompletion?: boolean;
+        concurrency?: number;
+        dispatchToSinks?: boolean;
+      };
+      const newRun = await createAndExecuteRun(db, {
+        projectId: original.projectId,
+        targetVersion: original.targetVersion,
+        datasetId: original.datasetId,
+        gateId: original.gateId,
+        metricCodes: original.metricCodes,
+        triggerSource: 'console',
+        dispatchToSinks: body.dispatchToSinks ?? true,
+        waitForCompletion: body.waitForCompletion ?? false,
+        concurrency: body.concurrency,
+      });
+      sendSuccess(req, res, newRun, 201);
+    } catch (err) {
+      if (err instanceof Error) {
+        next(new AppError(400, ERROR_CODES.VALIDATION_ERROR, err.message));
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.delete('/:id', requireRole('admin', 'qa'), (req, res, next) => {
+    const id = String(req.params.id);
+    const run = getRunById(db, id);
+    if (!run) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测任务不存在'));
+      return;
+    }
+    cancelEvaluationRun(id);
+    db.sqlite.prepare(`DELETE FROM eval_runs WHERE id = ?`).run(id);
+    sendSuccess(req, res, { id, deleted: true });
   });
 
   return router;

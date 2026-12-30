@@ -419,4 +419,190 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     expect(detailRes.status).toBe(200);
     expect((detailRes.body.data.results as unknown[]).length).toBe(runRes.body.data.totalCases);
   });
+
+  it('supports full v3.0 CRUD lifecycle, deletion guards, alert test, user update, and sanitized backup', async () => {
+    // 0. Health version bumped to 3.0.0
+    const health = await request(app).get('/api/v1/health');
+    expect(health.body.data.version).toBe('3.0.0');
+
+    // 1. Project create & delete
+    const projRes = await request(app).post('/api/v1/projects').send({
+      code: 'proj_tmp_v3',
+      name: '临时 CRUD 验收项目',
+      type: 'rag',
+      endpointUrl: 'simulator://cs-rag/v2/chat',
+    });
+    expect(projRes.status).toBe(201);
+    const projId = projRes.body.data.id as string;
+
+    const delProj = await request(app).delete(`/api/v1/projects/${projId}`);
+    expect(delProj.status).toBe(200);
+    expect(delProj.body.data.deleted).toBe(true);
+
+    // 2. Dataset create, case edit, JSONL export, and delete
+    const dsRes = await request(app).post('/api/v1/datasets').send({
+      code: 'ds_tmp_v3',
+      name: '临时数据集 v3',
+      version: 'v1.0.0',
+    });
+    expect(dsRes.status).toBe(201);
+    const dsId = dsRes.body.data.id as string;
+
+    await request(app)
+      .post(`/api/v1/datasets/${dsId}/cases`)
+      .send({
+        cases: [
+          {
+            externalId: 'TMP-01',
+            input: { query: '原始问题' },
+            expected: { answer: '原始答案' },
+            difficulty: 'easy',
+          },
+        ],
+      });
+    const dsDetail = await request(app).get(`/api/v1/datasets/${dsId}`);
+    const caseId = dsDetail.body.data.cases[0].id as string;
+
+    const patchCase = await request(app)
+      .patch(`/api/v1/datasets/${dsId}/cases/${caseId}`)
+      .send({
+        expected: { answer: '更新后的标准答案', keywords: ['更新'] },
+        difficulty: 'hard',
+      });
+    expect(patchCase.status).toBe(200);
+    expect(patchCase.body.data.difficulty).toBe('hard');
+    expect(patchCase.body.data.expected.answer).toBe('更新后的标准答案');
+
+    const exportJsonl = await request(app).get(`/api/v1/datasets/${dsId}/export?format=json`);
+    expect(exportJsonl.status).toBe(200);
+    expect(exportJsonl.body.data.count).toBe(1);
+    expect(exportJsonl.body.data.jsonl).toContain('TMP-01');
+
+    // Referenced dataset cannot be deleted (409)
+    const refDel = await request(app).delete('/api/v1/datasets/ds_cs_rag_gold');
+    expect(refDel.status).toBe(409);
+
+    // Unreferenced dataset can be deleted cleanly
+    expect((await request(app).delete(`/api/v1/datasets/${dsId}`)).status).toBe(200);
+
+    // 3. Builtin metric delete guard (409) & custom metric delete
+    const builtinMetric = (await request(app).get('/api/v1/metrics')).body.data.find(
+      (m: { isBuiltin: boolean }) => m.isBuiltin,
+    ) as { id: string };
+    expect((await request(app).delete(`/api/v1/metrics/${builtinMetric.id}`)).status).toBe(409);
+
+    const customMet = await request(app).post('/api/v1/metrics').send({
+      code: 'custom_tmp_v3',
+      name: '临时算子',
+      category: 'accuracy',
+      evaluatorType: 'keyword_coverage',
+    });
+    expect(customMet.status).toBe(201);
+    expect((await request(app).delete(`/api/v1/metrics/${customMet.body.data.id}`)).status).toBe(200);
+
+    // 4. Gate edit, default delete guard (409), and custom gate delete
+    const newGate = await request(app).post('/api/v1/gates').send({
+      name: '临时门禁 v3',
+      minOverallScore: 70,
+    });
+    expect(newGate.status).toBe(201);
+    const gateId = newGate.body.data.id as string;
+
+    const patchGate = await request(app)
+      .patch(`/api/v1/gates/${gateId}`)
+      .send({ minOverallScore: 88, minPassRate: 90 });
+    expect(patchGate.status).toBe(200);
+    expect(patchGate.body.data.minOverallScore).toBe(88);
+
+    const defaultGate = (await request(app).get('/api/v1/gates')).body.data.find(
+      (g: { isDefault: boolean }) => g.isDefault,
+    ) as { id: string };
+    expect((await request(app).delete(`/api/v1/gates/${defaultGate.id}`)).status).toBe(409);
+    expect((await request(app).delete(`/api/v1/gates/${gateId}`)).status).toBe(200);
+
+    // 5. Run rerun & delete
+    const runs = (await request(app).get('/api/v1/runs?projectId=proj_cs_rag')).body.data as Array<{
+      id: string;
+    }>;
+    const rerunRes = await request(app)
+      .post(`/api/v1/runs/${runs[0].id}/rerun`)
+      .send({ waitForCompletion: true, dispatchToSinks: false });
+    expect(rerunRes.status).toBe(201);
+    expect(rerunRes.body.data.status).toBe('COMPLETED');
+    expect((await request(app).delete(`/api/v1/runs/${rerunRes.body.data.id}`)).status).toBe(200);
+
+    // 6. Alert channel test push (mock-im) & delete + schedule delete
+    const chRes = await request(app).post('/api/v1/governance/alerts/channels').send({
+      name: '临时仿真告警群',
+      channelType: 'mock-im',
+      webhookUrl: 'mock://alerts/tmp',
+    });
+    expect(chRes.status).toBe(201);
+    const chId = chRes.body.data.id as string;
+
+    const testPush = await request(app).post(`/api/v1/governance/alerts/channels/${chId}/test`);
+    expect(testPush.status).toBe(200);
+    expect(testPush.body.data.status).toBe('SENT');
+    expect((await request(app).delete(`/api/v1/governance/alerts/channels/${chId}`)).status).toBe(200);
+
+    const schRes = await request(app).post('/api/v1/governance/schedules').send({
+      name: '临时巡检计划',
+      projectId: 'proj_cs_rag',
+      targetVersion: 'v2.3.0-rc1',
+      datasetId: 'ds_cs_rag_gold',
+      metricCodes: ['semantic_similarity'],
+    });
+    expect(schRes.status).toBe(201);
+    expect((await request(app).delete(`/api/v1/governance/schedules/${schRes.body.data.id}`)).status).toBe(200);
+
+    // 7. DataMesh source & sink delete
+    const srcRes = await request(app).post('/api/v1/datamesh/sources').send({
+      code: 'src_tmp_v3',
+      name: '临时源表',
+      platformName: '星河数据中台',
+      endpointUrl: 'mock://tmp',
+      sourceTable: 'dwd_tmp',
+    });
+    expect(srcRes.status).toBe(201);
+    expect((await request(app).delete(`/api/v1/datamesh/sources/${srcRes.body.data.id}`)).status).toBe(200);
+
+    const snkRes = await request(app).post('/api/v1/datamesh/sinks').send({
+      code: 'sink_tmp_v3',
+      name: '临时回流',
+      platformName: '星河数据中台',
+      endpointUrl: 'mock://tmp',
+      targetTable: 'dws_tmp',
+    });
+    expect(snkRes.status).toBe(201);
+    expect((await request(app).delete(`/api/v1/datamesh/sinks/${snkRes.body.data.id}`)).status).toBe(200);
+
+    // 8. Admin self-disable guard (409) & update another user
+    const selfDisable = await request(app)
+      .patch('/api/v1/auth/users/usr_admin')
+      .send({ status: 'DISABLED' });
+    expect(selfDisable.status).toBe(409);
+
+    const newUsr = await request(app).post('/api/v1/auth/users').send({
+      username: 'v3_tester',
+      displayName: 'v3 测试员',
+      password: 'Password@123',
+      role: 'engineer',
+    });
+    expect(newUsr.status).toBe(201);
+    const updUsr = await request(app)
+      .patch(`/api/v1/auth/users/${newUsr.body.data.id}`)
+      .send({ role: 'qa', status: 'DISABLED' });
+    expect(updUsr.status).toBe(200);
+    expect(updUsr.body.data.role).toBe('qa');
+    expect(updUsr.body.data.status).toBe('DISABLED');
+
+    // 9. Sanitized platform backup export (no password hashes or plaintext secrets)
+    const backup = await request(app).get('/api/v1/auth/backup');
+    expect(backup.status).toBe(200);
+    expect(backup.body.data.version).toBe('3.0.0');
+    expect(backup.body.data.sanitized).toBe(true);
+    const backupText = JSON.stringify(backup.body.data);
+    expect(backupText).not.toContain('passwordHash');
+    expect(backupText).not.toContain('top-secret-jwt-token');
+  });
 });

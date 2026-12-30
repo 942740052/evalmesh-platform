@@ -9,7 +9,7 @@ import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import { requireRole } from '../middleware/auth.js';
 import { pingProjectTarget } from '../engine/adapters.js';
-import { mapProjectRow } from '../engine/runner.js';
+import { cancelEvaluationRun, mapProjectRow } from '../engine/runner.js';
 import { encryptAdapterConfig, sanitizeProjectForApi } from '../utils/crypto.js';
 import { genApiKey, genId, nowIso } from '../utils/id.js';
 
@@ -63,9 +63,10 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
   });
 
   router.get('/:id', (req, res, next) => {
+    const id = String(req.params.id);
     const row = db.sqlite
       .prepare(`SELECT * FROM projects WHERE id = ? OR code = ?`)
-      .get(req.params.id, req.params.id) as Record<string, unknown> | undefined;
+      .get(id, id) as Record<string, unknown> | undefined;
     if (!row) {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '项目不存在'));
       return;
@@ -180,9 +181,10 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
 
   router.post('/:id/ping', async (req, res, next) => {
     try {
+      const id = String(req.params.id);
       const row = db.sqlite
         .prepare(`SELECT * FROM projects WHERE id = ?`)
-        .get(req.params.id) as Record<string, unknown> | undefined;
+        .get(id) as Record<string, unknown> | undefined;
       if (!row) {
         next(new AppError(404, ERROR_CODES.NOT_FOUND, '项目不存在'));
         return;
@@ -192,6 +194,27 @@ export function createProjectsRouter(db: EvalMeshDB): Router {
     } catch (err) {
       next(err);
     }
+  });
+
+  router.delete('/:id', requireRole('admin'), (req, res, next) => {
+    const projId = String(req.params.id);
+    const row = db.sqlite
+      .prepare(`SELECT id FROM projects WHERE id = ?`)
+      .get(projId) as { id: string } | undefined;
+    if (!row) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '项目不存在'));
+      return;
+    }
+
+    const activeRuns = db.sqlite
+      .prepare(`SELECT id FROM eval_runs WHERE project_id = ? AND status IN ('QUEUED', 'RUNNING')`)
+      .all(projId) as Array<{ id: string }>;
+    for (const r of activeRuns) {
+      cancelEvaluationRun(String(r.id));
+    }
+
+    db.sqlite.prepare(`DELETE FROM projects WHERE id = ?`).run(projId);
+    sendSuccess(req, res, { id: projId, deleted: true });
   });
 
   return router;

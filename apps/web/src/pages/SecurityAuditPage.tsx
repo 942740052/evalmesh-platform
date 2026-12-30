@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Cpu,
+  Download,
   KeyRound,
   RefreshCw,
   ShieldCheck,
@@ -129,6 +130,40 @@ export function SecurityAuditPage({
     }
   };
 
+  const handleUpdateUser = async (
+    target: UserAccount,
+    patch: { role?: UserRole; status?: 'ACTIVE' | 'DISABLED' },
+  ) => {
+    try {
+      await api.updateUser(target.id, patch);
+      onToast(`已更新账号「${target.displayName}」的权限配置`);
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '更新账号失败', 'error');
+    }
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      const backup = await api.exportPlatformBackup();
+      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `evalmesh-backup-${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast(
+        `已导出脱敏配置备份（项目 ${backup.counts.projects} · 数据集 ${backup.counts.datasets} · 用例 ${backup.counts.datasetCases}）`,
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '导出备份失败（需管理员权限）', 'error');
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -208,19 +243,53 @@ export function SecurityAuditPage({
                       {USER_ROLE_LABELS[u.role]}
                     </span>
                   </div>
-                  <div className="mt-4 flex items-center justify-between gap-2">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     {isCurrent ? (
                       <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-indigo-700">
                         <CheckCircle2 className="h-3.5 w-3.5" /> 当前活跃身份
                       </span>
                     ) : (
-                      <button
-                        onClick={() => handleQuickSwitch(u.username)}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
-                      >
-                        <KeyRound className="h-3 w-3" />
-                        一键切换体验
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          onClick={() => handleQuickSwitch(u.username)}
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          切换
+                        </button>
+                        {currentUser?.role === 'admin' && (
+                          <>
+                            <select
+                              value={u.role}
+                              onChange={(e) =>
+                                handleUpdateUser(u, { role: e.target.value as UserRole })
+                              }
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px]"
+                              title="调整角色"
+                            >
+                              {USER_ROLES.map((r) => (
+                                <option key={r} value={r}>
+                                  {USER_ROLE_LABELS[r]}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              onClick={() =>
+                                handleUpdateUser(u, {
+                                  status: u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
+                                })
+                              }
+                              className={`rounded-lg px-2 py-1 text-[11px] font-medium ${
+                                u.status === 'ACTIVE'
+                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100'
+                              }`}
+                            >
+                              {u.status === 'ACTIVE' ? '启用中' : '已停用'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     )}
                     <span className="whitespace-nowrap text-[10px] text-slate-400">
                       默认密码 EvalMesh@2026
@@ -336,9 +405,18 @@ export function SecurityAuditPage({
       {subTab === 'runtime' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 text-xs">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <Cpu className="h-4 w-4 text-indigo-600" />
-              当前服务运行态配置
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Cpu className="h-4 w-4 text-indigo-600" />
+                当前服务运行态配置
+              </div>
+              <button
+                onClick={handleExportBackup}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                导出平台配置备份 (JSON)
+              </button>
             </div>
             {runtime && (
               <div className="space-y-2.5">

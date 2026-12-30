@@ -6,10 +6,12 @@ import {
 } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
+import { requireRole } from '../middleware/auth.js';
 import {
   mapAlertChannelRow,
   mapAlertLogRow,
   mapScheduleRow,
+  testAlertChannel,
 } from '../engine/governance.js';
 import { createAndExecuteRun } from '../engine/runner.js';
 import { genId, nowIso } from '../utils/id.js';
@@ -130,6 +132,16 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     }
   });
 
+  router.delete('/schedules/:id', requireRole('admin', 'qa'), (req, res, next) => {
+    const id = String(req.params.id);
+    const result = db.sqlite.prepare(`DELETE FROM eval_schedules WHERE id = ?`).run(id);
+    if (result.changes === 0) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '定时巡检计划不存在'));
+      return;
+    }
+    sendSuccess(req, res, { id, deleted: true });
+  });
+
   router.get('/alerts/channels', (req, res) => {
     const rows = db.sqlite
       .prepare(`SELECT * FROM alert_channels ORDER BY created_at ASC`)
@@ -173,6 +185,33 @@ export function createGovernanceRouter(db: EvalMeshDB): Router {
     const nextEnabled = row.enabled ? 0 : 1;
     db.sqlite.prepare(`UPDATE alert_channels SET enabled = ? WHERE id = ?`).run(nextEnabled, id);
     sendSuccess(req, res, { id, enabled: Boolean(nextEnabled) });
+  });
+
+  router.post('/alerts/channels/:id/test', async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const row = db.sqlite
+        .prepare(`SELECT * FROM alert_channels WHERE id = ?`)
+        .get(id) as Record<string, unknown> | undefined;
+      if (!row) {
+        next(new AppError(404, ERROR_CODES.NOT_FOUND, '告警通道不存在'));
+        return;
+      }
+      const result = await testAlertChannel(mapAlertChannelRow(row));
+      sendSuccess(req, res, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/alerts/channels/:id', requireRole('admin', 'qa'), (req, res, next) => {
+    const id = String(req.params.id);
+    const result = db.sqlite.prepare(`DELETE FROM alert_channels WHERE id = ?`).run(id);
+    if (result.changes === 0) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '告警通道不存在'));
+      return;
+    }
+    sendSuccess(req, res, { id, deleted: true });
   });
 
   router.get('/alerts/logs', (req, res) => {

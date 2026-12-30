@@ -1,5 +1,5 @@
-import React from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { AlertTriangle, X } from 'lucide-react';
 import type { GateVerdict, RunStatus, SinkEventStatus } from '@evalmesh/shared';
 
 export function formatTime(iso: string | null | undefined): string {
@@ -58,7 +58,7 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
   };
   const s = styles[status];
   return (
-    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${s.cls}`}>
+    <span className={`inline-flex shrink-0 whitespace-nowrap items-center rounded-md px-2 py-0.5 text-xs font-medium ${s.cls}`}>
       {s.label}
     </span>
   );
@@ -67,20 +67,20 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
 export function SinkStatusBadge({ status }: { status: SinkEventStatus }) {
   if (status === 'DELIVERED') {
     return (
-      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
         已回流
       </span>
     );
   }
   if (status === 'FAILED') {
     return (
-      <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200">
         投递失败
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+    <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
       待投递
     </span>
   );
@@ -98,7 +98,7 @@ export function ScorePill({ score }: { score: number | null | undefined }) {
         : 'text-rose-700 bg-rose-50 border-rose-200';
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${color}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${color}`}
     >
       {score.toFixed(1)}
     </span>
@@ -120,26 +120,178 @@ export function Modal({
   maxWidth?: string;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs animate-[fadeIn_120ms_ease-out]"
+    >
       <div
         className={`w-full ${maxWidth} max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 flex flex-col`}
       >
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
-          <div>
+          <div className="min-w-0 pr-2">
             <h3 className="text-base font-semibold text-slate-900">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+            aria-label="关闭弹窗"
+            className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="overflow-y-auto px-6 py-5">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmText = '确认删除',
+  cancelText = '取消',
+  tone = 'danger',
+  loading = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmText?: string;
+  cancelText?: string;
+  tone?: 'danger' | 'warning';
+  loading?: boolean;
+  onConfirm: () => void | Promise<void>;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onCancel} title={title} maxWidth="max-w-md">
+      <div className="flex items-start gap-3.5 text-xs">
+        <div
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+            tone === 'danger' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'
+          }`}
+        >
+          <AlertTriangle className="h-5 w-5" />
+        </div>
+        <p className="leading-relaxed text-slate-600 pt-1">{description}</p>
+      </div>
+      <div className="mt-5 flex justify-end gap-2 text-xs">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={loading}
+          className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
+        >
+          {cancelText}
+        </button>
+        <button
+          type="button"
+          onClick={() => void onConfirm()}
+          disabled={loading}
+          className={`rounded-lg px-4 py-2 font-semibold text-white transition disabled:opacity-50 ${
+            tone === 'danger'
+              ? 'bg-rose-600 hover:bg-rose-700'
+              : 'bg-amber-600 hover:bg-amber-700'
+          }`}
+        >
+          {loading ? '处理中...' : confirmText}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/80 px-6 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+        <Icon className="h-6 w-6" />
+      </div>
+      <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">{description}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function LoadingSkeleton({ variant = 'cards', count = 4 }: { variant?: 'cards' | 'table' | 'overview'; count?: number }) {
+  if (variant === 'overview') {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-28 rounded-2xl border border-slate-200/80 bg-white p-4">
+              <div className="h-3 w-24 rounded bg-slate-200" />
+              <div className="mt-4 h-7 w-16 rounded bg-slate-200" />
+              <div className="mt-3 h-2.5 w-32 rounded bg-slate-100" />
+            </div>
+          ))}
+        </div>
+        <div className="h-32 rounded-2xl bg-slate-200/80" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="h-72 rounded-2xl border border-slate-200/80 bg-white lg:col-span-2" />
+          <div className="h-72 rounded-2xl border border-slate-200/80 bg-white" />
+        </div>
+      </div>
+    );
+  }
+  if (variant === 'table') {
+    return (
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3 animate-pulse">
+        <div className="h-8 rounded-lg bg-slate-100" />
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className="h-12 rounded-lg bg-slate-50" />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 animate-pulse">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="h-44 rounded-2xl border border-slate-200/80 bg-white p-5">
+          <div className="h-4 w-48 rounded bg-slate-200" />
+          <div className="mt-2 h-3 w-64 rounded bg-slate-100" />
+          <div className="mt-5 h-16 rounded-xl bg-slate-50" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -154,12 +306,12 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
+    <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="min-w-0">
         <h1 className="text-xl font-bold tracking-tight text-slate-900">{title}</h1>
         <p className="mt-1 text-sm text-slate-500">{description}</p>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">{actions}</div>}
     </div>
   );
 }

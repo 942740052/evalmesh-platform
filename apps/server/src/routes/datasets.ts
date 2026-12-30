@@ -3,11 +3,13 @@ import {
   ERROR_CODES,
   batchAddCasesSchema,
   createDatasetSchema,
+  updateDatasetCaseSchema,
   type DataSource,
   type DatasetCase,
 } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
+import { requireRole } from '../middleware/auth.js';
 import { syncDatasetFromDataSource } from '../engine/data-mesh.js';
 import { mapDatasetRow } from '../engine/runner.js';
 import { genId, nowIso, safeJsonParse } from '../utils/id.js';
@@ -27,12 +29,13 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
   });
 
   router.get('/:id', (req, res, next) => {
+    const id = String(req.params.id);
     const row = db.sqlite
       .prepare(
         `SELECT d.*, (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count
          FROM datasets d WHERE d.id = ? OR d.code = ?`,
       )
-      .get(req.params.id, req.params.id) as Record<string, unknown> | undefined;
+      .get(id, id) as Record<string, unknown> | undefined;
     if (!row) {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测数据集不存在'));
       return;
@@ -153,26 +156,163 @@ export function createDatasetsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, { datasetId: dsRow.id, upsertedCount: inserted }, 201);
   });
 
+  router.get('/:id/export', (req, res, next) => {
+    const id = String(req.params.id);
+    const dsRow = db.sqlite
+      .prepare(
+        `SELECT d.*, (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count
+         FROM datasets d WHERE d.id = ? OR d.code = ?`,
+      )
+      .get(id, id) as Record<string, unknown> | undefined;
+    if (!dsRow) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测数据集不存在'));
+      return;
+    }
+    const dataset = mapDatasetRow(dsRow);
+    const caseRows = db.sqlite
+      .prepare(`SELECT * FROM dataset_cases WHERE dataset_id = ? ORDER BY external_id ASC`)
+      .all(dataset.id) as Array<Record<string, unknown>>;
+
+    const lines = caseRows.map((c) =>
+      JSON.stringify({
+        externalId: String(c.external_id),
+        input: safeJsonParse(String(c.input_json), {}),
+        expected: safeJsonParse(String(c.expected_json), {}),
+        context: String(c.context_text ?? ''),
+        tags: safeJsonParse(String(c.tags_json ?? '[]'), []),
+        difficulty: String(c.difficulty ?? 'medium'),
+      }),
+    );
+    const jsonl = lines.join('\n');
+    const filename = `${dataset.code}-${dataset.version}.jsonl`;
+
+    if (req.query.format === 'json') {
+      sendSuccess(req, res, {
+        id: dataset.id,
+        code: dataset.code,
+        version: dataset.version,
+        filename,
+        count: lines.length,
+        jsonl,
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(jsonl);
+  });
+
+  router.delete('/:id', requireRole('admin', 'qa', 'data_eng'), (req, res, next) => {
+    const id = String(req.params.id);
+    const dsRow = db.sqlite
+      .prepare(`SELECT id FROM datasets WHERE id = ?`)
+      .get(id) as { id: string } | undefined;
+    if (!dsRow) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测数据集不存在'));
+      return;
+    }
+
+    const runRef = db.sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM eval_runs WHERE dataset_id = ?`)
+      .get(id) as { cnt: number };
+    const schedRef = db.sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM eval_schedules WHERE dataset_id = ?`)
+      .get(id) as { cnt: number };
+
+    if (Number(runRef.cnt) > 0 || Number(schedRef.cnt) > 0) {
+      next(
+        new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          '该数据集已被历史评测任务或巡检计划引用，请先清理关联记录后再删除',
+        ),
+      );
+      return;
+    }
+
+    db.sqlite.prepare(`DELETE FROM datasets WHERE id = ?`).run(id);
+    sendSuccess(req, res, { id, deleted: true });
+  });
+
+  router.patch(
+    '/:id/cases/:caseId',
+    requireRole('admin', 'qa', 'data_eng'),
+    validateBody(updateDatasetCaseSchema),
+    (req, res, next) => {
+      const datasetId = String(req.params.id);
+      const caseId = String(req.params.caseId);
+      const row = db.sqlite
+        .prepare(`SELECT * FROM dataset_cases WHERE dataset_id = ? AND id = ?`)
+        .get(datasetId, caseId) as Record<string, unknown> | undefined;
+      if (!row) {
+        next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测用例不存在'));
+        return;
+      }
+
+      const body = req.body as ReturnType<typeof updateDatasetCaseSchema.parse>;
+      const nextInput = body.input ?? safeJsonParse(String(row.input_json), {});
+      const nextExpected = body.expected ?? safeJsonParse(String(row.expected_json), {});
+      const nextContext = body.context ?? String(row.context_text ?? '');
+      const nextTags = body.tags ?? safeJsonParse<string[]>(String(row.tags_json ?? '[]'), []);
+      const nextDifficulty = body.difficulty ?? (row.difficulty as DatasetCase['difficulty']);
+      const now = nowIso();
+
+      db.sqlite
+        .prepare(
+          `UPDATE dataset_cases SET
+            input_json = ?, expected_json = ?, context_text = ?, tags_json = ?, difficulty = ?
+           WHERE dataset_id = ? AND id = ?`,
+        )
+        .run(
+          JSON.stringify(nextInput),
+          JSON.stringify(nextExpected),
+          nextContext,
+          JSON.stringify(nextTags),
+          nextDifficulty,
+          datasetId,
+          caseId,
+        );
+      db.sqlite.prepare(`UPDATE datasets SET updated_at = ? WHERE id = ?`).run(now, datasetId);
+
+      const updated: DatasetCase = {
+        id: caseId,
+        datasetId,
+        externalId: String(row.external_id),
+        input: nextInput,
+        expected: nextExpected,
+        context: nextContext,
+        tags: nextTags,
+        difficulty: nextDifficulty,
+        createdAt: String(row.created_at),
+      };
+      sendSuccess(req, res, updated);
+    },
+  );
+
   router.delete('/:id/cases/:caseId', (req, res, next) => {
+    const datasetId = String(req.params.id);
+    const caseId = String(req.params.caseId);
     const result = db.sqlite
       .prepare(`DELETE FROM dataset_cases WHERE dataset_id = ? AND id = ?`)
-      .run(req.params.id, req.params.caseId);
+      .run(datasetId, caseId);
     if (result.changes === 0) {
       next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测用例不存在'));
       return;
     }
-    db.sqlite.prepare(`UPDATE datasets SET updated_at = ? WHERE id = ?`).run(nowIso(), req.params.id);
+    db.sqlite.prepare(`UPDATE datasets SET updated_at = ? WHERE id = ?`).run(nowIso(), datasetId);
     sendSuccess(req, res, { deleted: true });
   });
 
   router.post('/:id/sync', async (req, res, next) => {
     try {
+      const dsId = String(req.params.id);
       const dsRow = db.sqlite
         .prepare(
           `SELECT d.*, (SELECT COUNT(*) FROM dataset_cases c WHERE c.dataset_id = d.id) AS case_count
            FROM datasets d WHERE d.id = ?`,
         )
-        .get(req.params.id) as Record<string, unknown> | undefined;
+        .get(dsId) as Record<string, unknown> | undefined;
       if (!dsRow) {
         next(new AppError(404, ERROR_CODES.NOT_FOUND, '评测数据集不存在'));
         return;

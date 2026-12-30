@@ -2,14 +2,17 @@ import React, { useEffect, useState } from 'react';
 import {
   CloudDownload,
   Database,
+  Download,
   FileUp,
   GitBranch,
+  Pencil,
   Plus,
+  Search,
   Trash2,
 } from 'lucide-react';
-import type { DataSource, Dataset, DatasetDetail } from '@evalmesh/shared';
+import type { DataSource, Dataset, DatasetCase, DatasetDetail } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { Modal, PageHeader, formatTime } from '../components/ui';
+import { ConfirmDialog, EmptyState, Modal, PageHeader, formatTime } from '../components/ui';
 
 export function DatasetsPage({
   onToast,
@@ -25,6 +28,18 @@ export function DatasetsPage({
   const [createOpen, setCreateOpen] = useState(false);
   const [addCaseOpen, setAddCaseOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [caseSearch, setCaseSearch] = useState('');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
+  const [editingCase, setEditingCase] = useState<DatasetCase | null>(null);
+  const [editCaseForm, setEditCaseForm] = useState({
+    query: '',
+    expectedAnswer: '',
+    keywords: '',
+    context: '',
+    difficulty: 'medium' as 'easy' | 'medium' | 'hard',
+  });
+  const [deleteDsTarget, setDeleteDsTarget] = useState<Dataset | null>(null);
+  const [deletingDs, setDeletingDs] = useState(false);
   const [importText, setImportText] = useState(
     `{"externalId":"IMP-001","input":{"query":"如何修改收货地址？"},"expected":{"answer":"未发货订单可在订单详情页直接点击修改地址，已发货订单需联系快递或客服协助拦截改址。","keywords":["订单详情页","修改地址","已发货"]},"difficulty":"easy"}\n{"externalId":"IMP-002","input":{"query":"企业对公转账怎么获取回执单？"},"expected":{"answer":"对公转账到账后可在企业工作台-资金明细中一键下载加盖电子章的银行收款回执单。","keywords":["企业工作台","资金明细","电子章"]},"difficulty":"medium"}`,
   );
@@ -166,6 +181,107 @@ export function DatasetsPage({
       await loadDetail(detail.id);
     } catch (err) {
       onToast(err instanceof Error ? err.message : '删除失败', 'error');
+    }
+  };
+
+  const openEditCase = (c: DatasetCase) => {
+    setEditingCase(c);
+    setEditCaseForm({
+      query: typeof c.input.query === 'string' ? c.input.query : JSON.stringify(c.input),
+      expectedAnswer:
+        typeof c.expected.answer === 'string' ? c.expected.answer : JSON.stringify(c.expected),
+      keywords: Array.isArray(c.expected.keywords) ? c.expected.keywords.join(', ') : '',
+      context: c.context ?? '',
+      difficulty: c.difficulty,
+    });
+  };
+
+  const handleSaveCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail || !editingCase) return;
+    try {
+      const keywords = editCaseForm.keywords
+        .split(/[,，、\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nextInput =
+        typeof editingCase.input.query === 'string'
+          ? { ...editingCase.input, query: editCaseForm.query.trim() }
+          : (() => {
+              try {
+                return JSON.parse(editCaseForm.query) as Record<string, unknown>;
+              } catch {
+                return { query: editCaseForm.query.trim() };
+              }
+            })();
+      const nextExpected =
+        typeof editingCase.expected.answer === 'string'
+          ? {
+              ...editingCase.expected,
+              answer: editCaseForm.expectedAnswer.trim(),
+              ...(keywords.length > 0 ? { keywords } : {}),
+            }
+          : (() => {
+              try {
+                const parsed = JSON.parse(editCaseForm.expectedAnswer) as Record<string, unknown>;
+                return keywords.length > 0 ? { ...parsed, keywords } : parsed;
+              } catch {
+                return {
+                  answer: editCaseForm.expectedAnswer.trim(),
+                  ...(keywords.length > 0 ? { keywords } : {}),
+                };
+              }
+            })();
+      await api.updateDatasetCase(detail.id, editingCase.id, {
+        input: nextInput,
+        expected: nextExpected,
+        context: editCaseForm.context.trim(),
+        difficulty: editCaseForm.difficulty,
+      });
+      onToast(`已更新用例 ${editingCase.externalId}`);
+      setEditingCase(null);
+      await loadDetail(detail.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '更新用例失败', 'error');
+    }
+  };
+
+  const handleExportJsonl = async () => {
+    if (!detail) return;
+    try {
+      const res = await api.exportDatasetJsonl(detail.id);
+      const blob = new Blob([res.jsonl], { type: 'application/x-ndjson;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast(`已导出 ${res.count} 条样本至 ${res.filename}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '导出失败', 'error');
+    }
+  };
+
+  const handleConfirmDeleteDataset = async () => {
+    if (!deleteDsTarget) return;
+    setDeletingDs(true);
+    try {
+      await api.deleteDataset(deleteDsTarget.id);
+      onToast(`已删除数据集「${deleteDsTarget.name}」`);
+      const wasSelected = selectedId === deleteDsTarget.id;
+      setDeleteDsTarget(null);
+      const updatedList = await api.listDatasets();
+      setDatasets(updatedList);
+      if (wasSelected) {
+        const nextId = updatedList[0]?.id ?? null;
+        setSelectedId(nextId);
+        if (!nextId) setDetail(null);
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除数据集失败', 'error');
+    } finally {
+      setDeletingDs(false);
     }
   };
 
@@ -324,34 +440,97 @@ export function DatasetsPage({
                   </div>
                   <p className="mt-1 text-xs text-slate-500">{detail.description}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleExportJsonl}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-600" />
+                    导出 JSONL
+                  </button>
                   <button
                     onClick={() => setImportOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <FileUp className="h-3.5 w-3.5 text-indigo-600" />
-                    批量导入 JSONL/CSV
+                    批量导入
                   </button>
                   <button
                     onClick={() => setAddCaseOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    新增评测用例
+                    新增用例
+                  </button>
+                  <button
+                    onClick={() => setDeleteDsTarget(detail)}
+                    className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
+                    title="删除数据集"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
 
-              <div className="divide-y divide-slate-100 overflow-y-auto max-h-[640px]">
-                {detail.cases.length === 0 ? (
-                  <div className="p-10 text-center text-xs text-slate-400">
-                    该数据集暂无样本，可点击右上角新增或从数据中台一键拉取
-                  </div>
-                ) : (
-                  detail.cases.map((c) => (
+              {/* Case Search & Difficulty Filter */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['all', 'easy', 'medium', 'hard'] as const).map((diff) => (
+                    <button
+                      key={diff}
+                      onClick={() => setDifficultyFilter(diff)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                        difficultyFilter === diff
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {diff === 'all' ? '全部难度' : diff.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={caseSearch}
+                    onChange={(e) => setCaseSearch(e.target.value)}
+                    placeholder="检索编号 / 问题 / 关键词..."
+                    className="w-56 rounded-lg border border-slate-200 bg-white py-1 pl-8 pr-2.5 text-xs focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100 overflow-y-auto max-h-[600px]">
+                {(() => {
+                  const q = caseSearch.trim().toLowerCase();
+                  const filtered = detail.cases.filter((c) => {
+                    if (difficultyFilter !== 'all' && c.difficulty !== difficultyFilter) return false;
+                    if (!q) return true;
+                    return (
+                      c.externalId.toLowerCase().includes(q) ||
+                      JSON.stringify(c.input).toLowerCase().includes(q) ||
+                      JSON.stringify(c.expected).toLowerCase().includes(q)
+                    );
+                  });
+                  if (filtered.length === 0) {
+                    return (
+                      <div className="p-8">
+                        <EmptyState
+                          icon={Database}
+                          title={detail.cases.length === 0 ? '该数据集暂无评测样本' : '未匹配到符合条件的用例'}
+                          description={
+                            detail.cases.length === 0
+                              ? '可点击右上角新增用例、批量导入 JSONL/CSV，或从绑定的数据中台源表自动同步。'
+                              : '尝试调整搜索关键字或难度筛选标签。'
+                          }
+                        />
+                      </div>
+                    );
+                  }
+                  return filtered.map((c) => (
                     <div key={c.id} className="p-4 hover:bg-slate-50/70 transition">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-semibold text-indigo-700">
                             {c.externalId}
                           </span>
@@ -375,13 +554,22 @@ export function DatasetsPage({
                             </span>
                           ))}
                         </div>
-                        <button
-                          onClick={() => handleDeleteCase(c.id)}
-                          className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="删除用例"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => openEditCase(c)}
+                            className="rounded p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                            title="编辑用例"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCase(c.id)}
+                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            title="删除用例"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 text-xs">
@@ -419,8 +607,8 @@ export function DatasetsPage({
                         </div>
                       </div>
                     </div>
-                  ))
-                )}
+                  ));
+                })()}
               </div>
             </>
           ) : (
@@ -655,6 +843,95 @@ export function DatasetsPage({
           </div>
         </form>
       </Modal>
+
+      {/* Edit Case Modal */}
+      <Modal
+        open={Boolean(editingCase)}
+        onClose={() => setEditingCase(null)}
+        title={`编辑评测用例 · ${editingCase?.externalId ?? ''}`}
+      >
+        <form onSubmit={handleSaveCase} className="space-y-3.5 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">难度等级</label>
+            <select
+              value={editCaseForm.difficulty}
+              onChange={(e) =>
+                setEditCaseForm({
+                  ...editCaseForm,
+                  difficulty: e.target.value as 'easy' | 'medium' | 'hard',
+                })
+              }
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            >
+              <option value="easy">Easy 基础</option>
+              <option value="medium">Medium 标准</option>
+              <option value="hard">Hard 复杂边界</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">输入问题 / JSON *</label>
+            <textarea
+              required
+              rows={2}
+              value={editCaseForm.query}
+              onChange={(e) => setEditCaseForm({ ...editCaseForm, query: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">标准期望回答 / JSON *</label>
+            <textarea
+              required
+              rows={3}
+              value={editCaseForm.expectedAnswer}
+              onChange={(e) =>
+                setEditCaseForm({ ...editCaseForm, expectedAnswer: e.target.value })
+              }
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">核心要点关键词（逗号分隔）</label>
+            <input
+              value={editCaseForm.keywords}
+              onChange={(e) => setEditCaseForm({ ...editCaseForm, keywords: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">上下文 / 备注</label>
+            <input
+              value={editCaseForm.context}
+              onChange={(e) => setEditCaseForm({ ...editCaseForm, context: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditingCase(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 font-medium text-slate-600"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700"
+            >
+              保存修改
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteDsTarget)}
+        title={`删除评测数据集「${deleteDsTarget?.name ?? ''}」`}
+        description="将同时删除该数据集下的所有样本用例。若该数据集已被历史评测任务或定时巡检计划引用，系统将自动拦截保护并返回提示。"
+        loading={deletingDs}
+        onConfirm={handleConfirmDeleteDataset}
+        onCancel={() => setDeleteDsTarget(null)}
+      />
     </div>
   );
 }

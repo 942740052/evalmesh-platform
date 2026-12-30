@@ -5,10 +5,12 @@ import {
   Code2,
   Database,
   MessageSquareWarning,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type {
   DataSink,
@@ -21,6 +23,7 @@ import type {
 } from '@evalmesh/shared';
 import { api } from '../api/client';
 import {
+  ConfirmDialog,
   Modal,
   PageHeader,
   ScorePill,
@@ -51,6 +54,35 @@ export function DataMeshPage({
     datasetId: '',
     expectedAnswer: '',
     keywords: '',
+  });
+  const [sourceModal, setSourceModal] = useState(false);
+  const [sinkModal, setSinkModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'source' | 'sink';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const [srcForm, setSrcForm] = useState({
+    code: '',
+    name: '',
+    platformName: '星河数据中台',
+    connectorType: 'mock-dataplatform' as 'mock-dataplatform' | 'http-pull' | 'edp-api-pull',
+    endpointUrl: 'mock://star-dp/api/v1/samples',
+    sourceTable: 'dwd_custom_eval_samples_di',
+    domain: '通用业务',
+    description: '',
+  });
+
+  const [snkForm, setSnkForm] = useState({
+    code: '',
+    name: '',
+    platformName: '星河数据中台',
+    sinkType: 'mock-dataplatform' as 'mock-dataplatform' | 'http-webhook',
+    endpointUrl: 'mock://star-dp/api/v1/warehouse/ingest',
+    targetTable: 'dws_evalmesh_run_metrics_di',
+    enabled: true,
   });
 
   const loadAll = async () => {
@@ -90,6 +122,52 @@ export function DataMeshPage({
       void loadAll();
     } catch (err) {
       onToast(err instanceof Error ? err.message : '切换失败', 'error');
+    }
+  };
+
+  const handleCreateSource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createSource(srcForm);
+      onToast(`上游数据源「${srcForm.name}」注册成功`);
+      setSourceModal(false);
+      setSrcForm((p) => ({ ...p, code: '', name: '', description: '' }));
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建数据源失败', 'error');
+    }
+  };
+
+  const handleCreateSink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.createSink(snkForm);
+      onToast(`下游回流通道「${snkForm.name}」创建成功`);
+      setSinkModal(false);
+      setSnkForm((p) => ({ ...p, code: '', name: '' }));
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '创建回流通道失败', 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.type === 'source') {
+        await api.deleteSource(deleteTarget.id);
+        onToast(`已删除上游数据源「${deleteTarget.name}」`);
+      } else {
+        await api.deleteSink(deleteTarget.id);
+        onToast(`已删除下游回流通道「${deleteTarget.name}」`);
+      }
+      setDeleteTarget(null);
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除失败', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -206,11 +284,19 @@ export function DataMeshPage({
       {subTab === 'channels' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center gap-2">
-              <ArrowDownToLine className="h-4 w-4 text-sky-600" />
-              <h3 className="text-sm font-semibold text-slate-900">
-                上游 · 数据中台样本数据源 ({sources.length})
-              </h3>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ArrowDownToLine className="h-4 w-4 text-sky-600" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  上游 · 数据中台样本数据源 ({sources.length})
+                </h3>
+              </div>
+              <button
+                onClick={() => setSourceModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+              >
+                <Plus className="h-3.5 w-3.5" /> 注册数据源
+              </button>
             </div>
             <div className="space-y-3">
               {sources.map((s) => (
@@ -218,11 +304,20 @@ export function DataMeshPage({
                   key={s.id}
                   className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-xs"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-slate-900">{s.name}</span>
-                    <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
-                      {s.platformName}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
+                        {s.platformName}
+                      </span>
+                      <button
+                        onClick={() => setDeleteTarget({ type: 'source', id: s.id, name: s.name })}
+                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="删除数据源"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-1 font-mono text-[11px] text-indigo-700">
                     源表：{s.sourceTable}
@@ -238,11 +333,19 @@ export function DataMeshPage({
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center gap-2">
-              <ArrowUpFromLine className="h-4 w-4 text-emerald-600" />
-              <h3 className="text-sm font-semibold text-slate-900">
-                下游 · 数据中台与 Webhook 回流通道 ({sinks.length})
-              </h3>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ArrowUpFromLine className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  下游 · 数据中台与 Webhook 回流通道 ({sinks.length})
+                </h3>
+              </div>
+              <button
+                onClick={() => setSinkModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+              >
+                <Plus className="h-3.5 w-3.5" /> 新增回流通道
+              </button>
             </div>
             <div className="space-y-3">
               {sinks.map((s) => (
@@ -257,16 +360,25 @@ export function DataMeshPage({
                         目标宽表：{s.targetTable}
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleToggleSink(s)}
-                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                        s.enabled
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                      }`}
-                    >
-                      {s.enabled ? '已启用' : '已停用'}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        onClick={() => handleToggleSink(s)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                          s.enabled
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                        }`}
+                      >
+                        {s.enabled ? '已启用' : '已停用'}
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget({ type: 'sink', id: s.id, name: s.name })}
+                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="删除回流通道"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-2 truncate font-mono text-[11px] text-slate-500">
                     {s.platformName} · {s.endpointUrl}
@@ -568,6 +680,220 @@ export function DataMeshPage({
           </div>
         </form>
       </Modal>
+
+      {/* Create Upstream DataSource Modal */}
+      <Modal
+        open={sourceModal}
+        onClose={() => setSourceModal(false)}
+        title="注册上游数据中台数据源"
+        subtitle="支持内置仿真源、标准 HTTP 拉取接口或 EDP OpenAPI 指标源"
+      >
+        <form onSubmit={handleCreateSource} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">数据源编码 *</label>
+              <input
+                required
+                value={srcForm.code}
+                onChange={(e) => setSrcForm({ ...srcForm, code: e.target.value })}
+                placeholder="如 src_order_qa_dwd"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">数据源名称 *</label>
+              <input
+                required
+                value={srcForm.name}
+                onChange={(e) => setSrcForm({ ...srcForm, name: e.target.value })}
+                placeholder="如 售后质检抽样宽表"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">所属数据平台</label>
+              <input
+                required
+                value={srcForm.platformName}
+                onChange={(e) => setSrcForm({ ...srcForm, platformName: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">连接器协议</label>
+              <select
+                value={srcForm.connectorType}
+                onChange={(e) =>
+                  setSrcForm({
+                    ...srcForm,
+                    connectorType: e.target.value as 'mock-dataplatform' | 'http-pull' | 'edp-api-pull',
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                <option value="mock-dataplatform">mock-dataplatform (仿真)</option>
+                <option value="http-pull">http-pull (HTTP JSON 拉取)</option>
+                <option value="edp-api-pull">edp-api-pull (EDP 指标接口)</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">源表名 *</label>
+              <input
+                required
+                value={srcForm.sourceTable}
+                onChange={(e) => setSrcForm({ ...srcForm, sourceTable: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">业务域</label>
+              <input
+                value={srcForm.domain}
+                onChange={(e) => setSrcForm({ ...srcForm, domain: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">拉取 Endpoint *</label>
+            <input
+              required
+              value={srcForm.endpointUrl}
+              onChange={(e) => setSrcForm({ ...srcForm, endpointUrl: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">说明</label>
+            <input
+              value={srcForm.description}
+              onChange={(e) => setSrcForm({ ...srcForm, description: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSourceModal(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              确认注册
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Downstream DataSink Modal */}
+      <Modal
+        open={sinkModal}
+        onClose={() => setSinkModal(false)}
+        title="新增下游数据回流通道"
+        subtitle="每次评测完成后通过 Outbox 可靠投递机制自动写入数仓宽表或外部 Webhook"
+      >
+        <form onSubmit={handleCreateSink} className="space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">通道编码 *</label>
+              <input
+                required
+                value={snkForm.code}
+                onChange={(e) => setSnkForm({ ...snkForm, code: e.target.value })}
+                placeholder="如 sink_bi_webhook"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">通道名称 *</label>
+              <input
+                required
+                value={snkForm.name}
+                onChange={(e) => setSnkForm({ ...snkForm, name: e.target.value })}
+                placeholder="如 数仓 DWS 实时入仓通道"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">目标平台</label>
+              <input
+                required
+                value={snkForm.platformName}
+                onChange={(e) => setSnkForm({ ...snkForm, platformName: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">投递方式</label>
+              <select
+                value={snkForm.sinkType}
+                onChange={(e) =>
+                  setSnkForm({
+                    ...snkForm,
+                    sinkType: e.target.value as 'mock-dataplatform' | 'http-webhook',
+                  })
+                }
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                <option value="mock-dataplatform">mock-dataplatform (内置仿真数仓)</option>
+                <option value="http-webhook">http-webhook (真实 HTTP 推送)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">目标表名 *</label>
+            <input
+              required
+              value={snkForm.targetTable}
+              onChange={(e) => setSnkForm({ ...snkForm, targetTable: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">接收 Endpoint URL *</label>
+            <input
+              required
+              value={snkForm.endpointUrl}
+              onChange={(e) => setSnkForm({ ...snkForm, endpointUrl: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSinkModal(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
+            >
+              保存通道
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除${deleteTarget?.type === 'source' ? '上游数据源' : '下游回流通道'}「${deleteTarget?.name ?? ''}」`}
+        description="确认删除该数据互联通道？若已有数据集绑定此源表，数据集的 sourceId 将自动置空并保留既有样本。"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

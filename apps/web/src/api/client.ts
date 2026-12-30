@@ -81,6 +81,8 @@ export const api = {
     request<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
   updateProject: (id: string, body: Record<string, unknown>) =>
     request<Project>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteProject: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/projects/${id}`, { method: 'DELETE' }),
   rotateProjectKey: (id: string) =>
     request<{ id: string; apiKey: string }>(`/projects/${id}/rotate-key`, { method: 'POST' }),
   pingProject: (id: string) =>
@@ -99,8 +101,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ cases }),
     }),
+  updateDatasetCase: (datasetId: string, caseId: string, body: Record<string, unknown>) =>
+    request<DatasetDetail['cases'][number]>(`/datasets/${datasetId}/cases/${caseId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   deleteDatasetCase: (datasetId: string, caseId: string) =>
     request<{ deleted: boolean }>(`/datasets/${datasetId}/cases/${caseId}`, { method: 'DELETE' }),
+  deleteDataset: (datasetId: string) =>
+    request<{ id: string; deleted: boolean }>(`/datasets/${datasetId}`, { method: 'DELETE' }),
+  exportDatasetJsonl: (datasetId: string) =>
+    request<{ id: string; code: string; version: string; filename: string; count: number; jsonl: string }>(
+      `/datasets/${datasetId}/export?format=json`,
+    ),
   syncDataset: (datasetId: string) =>
     request<{ snapshotId: string; syncedCount: number; newVersion: string; syncedAt: string }>(
       `/datasets/${datasetId}/sync`,
@@ -111,9 +124,15 @@ export const api = {
   listMetrics: () => request<MetricDefinition[]>('/metrics'),
   createMetric: (body: Record<string, unknown>) =>
     request<MetricDefinition>('/metrics', { method: 'POST', body: JSON.stringify(body) }),
+  deleteMetric: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/metrics/${id}`, { method: 'DELETE' }),
   listGates: () => request<QualityGate[]>('/gates'),
   createGate: (body: Record<string, unknown>) =>
     request<QualityGate>('/gates', { method: 'POST', body: JSON.stringify(body) }),
+  updateGate: (id: string, body: Record<string, unknown>) =>
+    request<QualityGate>(`/gates/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteGate: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/gates/${id}`, { method: 'DELETE' }),
 
   // Runs & Compare
   listRuns: (params?: { projectId?: string; verdict?: string }) => {
@@ -135,9 +154,13 @@ export const api = {
   listSources: () => request<DataSource[]>('/datamesh/sources'),
   createSource: (body: Record<string, unknown>) =>
     request<DataSource>('/datamesh/sources', { method: 'POST', body: JSON.stringify(body) }),
+  deleteSource: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/datamesh/sources/${id}`, { method: 'DELETE' }),
   listSinks: () => request<DataSink[]>('/datamesh/sinks'),
   createSink: (body: Record<string, unknown>) =>
     request<DataSink>('/datamesh/sinks', { method: 'POST', body: JSON.stringify(body) }),
+  deleteSink: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/datamesh/sinks/${id}`, { method: 'DELETE' }),
   toggleSink: (id: string) =>
     request<{ id: string; enabled: boolean }>(`/datamesh/sinks/${id}/toggle`, { method: 'PATCH' }),
   listSinkEvents: () => request<DataSinkEvent[]>('/datamesh/events'),
@@ -172,6 +195,8 @@ export const api = {
     }),
   triggerSchedule: (id: string) =>
     request<EvalRun>(`/governance/schedules/${id}/trigger`, { method: 'POST' }),
+  deleteSchedule: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/governance/schedules/${id}`, { method: 'DELETE' }),
   listAlertChannels: () => request<AlertChannel[]>('/governance/alerts/channels'),
   createAlertChannel: (body: Record<string, unknown>) =>
     request<AlertChannel>('/governance/alerts/channels', {
@@ -182,6 +207,19 @@ export const api = {
     request<{ id: string; enabled: boolean }>(`/governance/alerts/channels/${id}/toggle`, {
       method: 'PATCH',
     }),
+  testAlertChannel: (id: string) =>
+    request<{
+      channelId: string;
+      channelName: string;
+      channelType: string;
+      status: 'SENT' | 'FAILED';
+      responseText: string;
+      testedAt: string;
+    }>(`/governance/alerts/channels/${id}/test`, { method: 'POST' }),
+  deleteAlertChannel: (id: string) =>
+    request<{ id: string; deleted: boolean }>(`/governance/alerts/channels/${id}`, {
+      method: 'DELETE',
+    }),
   listAlertLogs: () => request<AlertLog[]>('/governance/alerts/logs'),
   exportRunReportJson: (runId: string) =>
     request<{ runNo: string; filename: string; markdown: string }>(
@@ -189,6 +227,13 @@ export const api = {
     ),
   cancelRun: (runId: string) =>
     request<{ id: string; cancelled: boolean }>(`/runs/${runId}/cancel`, { method: 'POST' }),
+  rerunRun: (runId: string, body?: { waitForCompletion?: boolean; concurrency?: number }) =>
+    request<EvalRun>(`/runs/${runId}/rerun`, {
+      method: 'POST',
+      body: JSON.stringify(body ?? { waitForCompletion: false }),
+    }),
+  deleteRun: (runId: string) =>
+    request<{ id: string; deleted: boolean }>(`/runs/${runId}`, { method: 'DELETE' }),
 
   // Auth, RBAC & Audit
   getAuthStatus: () =>
@@ -207,6 +252,16 @@ export const api = {
   listUsers: () => request<UserAccount[]>('/auth/users'),
   createUser: (body: Record<string, unknown>) =>
     request<UserAccount>('/auth/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: string, body: Record<string, unknown>) =>
+    request<UserAccount>(`/auth/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  exportPlatformBackup: () =>
+    request<{
+      version: string;
+      exportedAt: string;
+      sanitized: boolean;
+      counts: Record<string, number>;
+      data: Record<string, unknown>;
+    }>('/auth/backup'),
   listAuditLogs: (role?: string) => {
     const qs = role && role !== 'all' ? `?role=${encodeURIComponent(role)}` : '';
     return request<AuditLogEntry[]>(`/auth/audit-logs${qs}`);

@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { ERROR_CODES, createGateSchema, createMetricSchema } from '@evalmesh/shared';
+import { ERROR_CODES, createGateSchema, createMetricSchema, updateGateSchema } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
+import { requireRole } from '../middleware/auth.js';
 import { mapGateRow, mapMetricRow } from '../engine/runner.js';
 import { genId, nowIso } from '../utils/id.js';
 
@@ -51,6 +52,23 @@ export function createMetricsRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, mapMetricRow(created), 201);
   });
 
+  router.delete('/metrics/:id', requireRole('admin', 'qa'), (req, res, next) => {
+    const id = String(req.params.id);
+    const row = db.sqlite
+      .prepare(`SELECT id, is_builtin FROM metrics WHERE id = ?`)
+      .get(id) as { id: string; is_builtin: number } | undefined;
+    if (!row) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '指标算子不存在'));
+      return;
+    }
+    if (Number(row.is_builtin) === 1) {
+      next(new AppError(409, ERROR_CODES.CONFLICT, '内置核心算子不可删除'));
+      return;
+    }
+    db.sqlite.prepare(`DELETE FROM metrics WHERE id = ?`).run(id);
+    sendSuccess(req, res, { id, deleted: true });
+  });
+
   router.get('/gates', (req, res) => {
     const rows = db.sqlite
       .prepare(`SELECT * FROM quality_gates ORDER BY is_default DESC, created_at ASC`)
@@ -89,6 +107,79 @@ export function createMetricsRouter(db: EvalMeshDB): Router {
       .prepare(`SELECT * FROM quality_gates WHERE id = ?`)
       .get(id) as Record<string, unknown>;
     sendSuccess(req, res, mapGateRow(created), 201);
+  });
+
+  router.patch('/gates/:id', requireRole('admin', 'qa'), validateBody(updateGateSchema), (req, res, next) => {
+    const id = String(req.params.id);
+    const row = db.sqlite
+      .prepare(`SELECT * FROM quality_gates WHERE id = ?`)
+      .get(id) as Record<string, unknown> | undefined;
+    if (!row) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '质量门禁不存在'));
+      return;
+    }
+    const current = mapGateRow(row);
+    const body = req.body as ReturnType<typeof updateGateSchema.parse>;
+
+    if (body.isDefault === true) {
+      db.sqlite.prepare(`UPDATE quality_gates SET is_default = 0`).run();
+    }
+
+    db.sqlite
+      .prepare(
+        `UPDATE quality_gates SET
+          name = ?, description = ?, min_overall_score = ?, min_pass_rate = ?,
+          max_p95_latency_ms = ?, min_safety_score = ?, is_default = ?
+         WHERE id = ?`,
+      )
+      .run(
+        body.name ?? current.name,
+        body.description ?? current.description,
+        body.minOverallScore ?? current.minOverallScore,
+        body.minPassRate ?? current.minPassRate,
+        body.maxP95LatencyMs ?? current.maxP95LatencyMs,
+        body.minSafetyScore ?? current.minSafetyScore,
+        (body.isDefault ?? current.isDefault) ? 1 : 0,
+        id,
+      );
+
+    const updated = db.sqlite
+      .prepare(`SELECT * FROM quality_gates WHERE id = ?`)
+      .get(id) as Record<string, unknown>;
+    sendSuccess(req, res, mapGateRow(updated));
+  });
+
+  router.delete('/gates/:id', requireRole('admin', 'qa'), (req, res, next) => {
+    const id = String(req.params.id);
+    const row = db.sqlite
+      .prepare(`SELECT id, is_default FROM quality_gates WHERE id = ?`)
+      .get(id) as { id: string; is_default: number } | undefined;
+    if (!row) {
+      next(new AppError(404, ERROR_CODES.NOT_FOUND, '质量门禁不存在'));
+      return;
+    }
+    if (Number(row.is_default) === 1) {
+      next(new AppError(409, ERROR_CODES.CONFLICT, '默认质量门禁不可删除，请先指定其他默认门禁'));
+      return;
+    }
+    const runRef = db.sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM eval_runs WHERE gate_id = ?`)
+      .get(id) as { cnt: number };
+    const schedRef = db.sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM eval_schedules WHERE gate_id = ?`)
+      .get(id) as { cnt: number };
+    if (Number(runRef.cnt) > 0 || Number(schedRef.cnt) > 0) {
+      next(
+        new AppError(
+          409,
+          ERROR_CODES.CONFLICT,
+          '该质量门禁已被历史评测任务或巡检计划引用，请先清理关联记录后再删除',
+        ),
+      );
+      return;
+    }
+    db.sqlite.prepare(`DELETE FROM quality_gates WHERE id = ?`).run(id);
+    sendSuccess(req, res, { id, deleted: true });
   });
 
   return router;

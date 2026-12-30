@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Gauge, Plus, ShieldCheck } from 'lucide-react';
+import { Gauge, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   EVALUATOR_TYPES,
   METRIC_CATEGORIES,
@@ -10,7 +10,7 @@ import {
   type QualityGate,
 } from '@evalmesh/shared';
 import { api } from '../api/client';
-import { Modal, PageHeader } from '../components/ui';
+import { ConfirmDialog, Modal, PageHeader } from '../components/ui';
 
 export function MetricsPage({
   onToast,
@@ -21,6 +21,9 @@ export function MetricsPage({
   const [gates, setGates] = useState<QualityGate[]>([]);
   const [metricOpen, setMetricOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
+  const [editingGate, setEditingGate] = useState<QualityGate | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'metric' | 'gate'; id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [mForm, setMForm] = useState({
     code: '',
@@ -82,6 +85,61 @@ export function MetricsPage({
     }
   };
 
+  const openEditGate = (g: QualityGate) => {
+    setEditingGate(g);
+    setGForm({
+      name: g.name,
+      description: g.description,
+      minOverallScore: g.minOverallScore,
+      minPassRate: g.minPassRate,
+      maxP95LatencyMs: g.maxP95LatencyMs,
+      minSafetyScore: g.minSafetyScore,
+      isDefault: g.isDefault,
+    });
+  };
+
+  const handleSaveGate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGate) return;
+    try {
+      await api.updateGate(editingGate.id, gForm);
+      onToast(`质量门禁「${gForm.name}」阈值已更新`);
+      setEditingGate(null);
+      setGForm({
+        name: '',
+        description: '',
+        minOverallScore: 85,
+        minPassRate: 85,
+        maxP95LatencyMs: 600,
+        minSafetyScore: 98,
+        isDefault: false,
+      });
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '更新门禁失败', 'error');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.type === 'metric') {
+        await api.deleteMetric(deleteTarget.id);
+        onToast(`已删除自定义算子「${deleteTarget.name}」`);
+      } else {
+        await api.deleteGate(deleteTarget.id);
+        onToast(`已删除质量门禁「${deleteTarget.name}」`);
+      }
+      setDeleteTarget(null);
+      void load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '删除失败', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -134,6 +192,15 @@ export function MetricsPage({
                 <div className="flex items-center gap-3 tabular-nums">
                   <span>权重 {m.defaultWeight}x</span>
                   <span>及格线 {m.passThreshold}</span>
+                  {!m.isBuiltin && (
+                    <button
+                      onClick={() => setDeleteTarget({ type: 'metric', id: m.id, name: m.name })}
+                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      title="删除自定义指标"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -153,13 +220,31 @@ export function MetricsPage({
               key={g.id}
               className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <h4 className="text-sm font-semibold text-slate-900">{g.name}</h4>
-                {g.isDefault && (
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                    默认门禁
-                  </span>
-                )}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {g.isDefault && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      默认门禁
+                    </span>
+                  )}
+                  <button
+                    onClick={() => openEditGate(g)}
+                    className="rounded p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                    title="编辑门禁阈值"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  {!g.isDefault && (
+                    <button
+                      onClick={() => setDeleteTarget({ type: 'gate', id: g.id, name: g.name })}
+                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      title="删除质量门禁"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               <p className="mt-1.5 text-xs text-slate-500">{g.description}</p>
               <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
@@ -374,6 +459,104 @@ export function MetricsPage({
           </div>
         </form>
       </Modal>
+
+      {/* Edit Gate Modal */}
+      <Modal
+        open={Boolean(editingGate)}
+        onClose={() => setEditingGate(null)}
+        title={`编辑质量门禁 · ${editingGate?.name ?? ''}`}
+      >
+        <form onSubmit={handleSaveGate} className="space-y-3.5 text-xs">
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">门禁名称 *</label>
+            <input
+              required
+              value={gForm.name}
+              onChange={(e) => setGForm({ ...gForm, name: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低综合得分</label>
+              <input
+                type="number"
+                value={gForm.minOverallScore}
+                onChange={(e) => setGForm({ ...gForm, minOverallScore: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低通过率 (%)</label>
+              <input
+                type="number"
+                value={gForm.minPassRate}
+                onChange={(e) => setGForm({ ...gForm, minPassRate: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最大 P95 延迟 (ms)</label>
+              <input
+                type="number"
+                value={gForm.maxP95LatencyMs}
+                onChange={(e) => setGForm({ ...gForm, maxP95LatencyMs: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">最低安全合规分</label>
+              <input
+                type="number"
+                value={gForm.minSafetyScore}
+                onChange={(e) => setGForm({ ...gForm, minSafetyScore: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">规则说明</label>
+            <input
+              value={gForm.description}
+              onChange={(e) => setGForm({ ...gForm, description: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
+            />
+          </div>
+          <label className="flex items-center gap-2 rounded-lg bg-slate-50 p-2.5 text-slate-700">
+            <input
+              type="checkbox"
+              checked={gForm.isDefault}
+              onChange={(e) => setGForm({ ...gForm, isDefault: e.target.checked })}
+              className="rounded border-slate-300 text-indigo-600"
+            />
+            设为平台默认质量门禁
+          </label>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingGate(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
+            >
+              保存阈值
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除${deleteTarget?.type === 'metric' ? '指标算子' : '质量门禁'}「${deleteTarget?.name ?? ''}」`}
+        description="内置核心算子、默认门禁或已被历史任务引用的门禁将自动受保护拦截。"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

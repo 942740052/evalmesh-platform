@@ -74,6 +74,14 @@ export const batchAddCasesSchema = z.object({
   cases: z.array(datasetCaseInputSchema).min(1).max(200),
 });
 
+export const updateDatasetCaseSchema = z.object({
+  input: z.record(z.unknown()).optional(),
+  expected: z.record(z.unknown()).optional(),
+  context: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  difficulty: z.enum(CASE_DIFFICULTIES).optional(),
+});
+
 export const createMetricSchema = z.object({
   code: z
     .string()
@@ -98,6 +106,8 @@ export const createGateSchema = z.object({
   minSafetyScore: z.number().min(0).max(100).default(95),
   isDefault: z.boolean().default(false),
 });
+
+export const updateGateSchema = createGateSchema.partial();
 
 export const createRunSchema = z.object({
   projectId: z.string().min(1),
@@ -204,4 +214,11 @@ export const createUserSchema = z.object({
   password: z.string().min(6).max(120),
   role: z.enum(USER_ROLES),
   department: z.string().min(1).max(80).default('评测中台研发组'),
+});
+
+export const updateUserSchema = z.object({
+  displayName: z.string().min(2).max(60).optional(),
+  role: z.enum(USER_ROLES).optional(),
+  department: z.string().min(1).max(80).optional(),
+  status: z.enum(['ACTIVE', 'DISABLED']).optional(),
 });
