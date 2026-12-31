@@ -1,12 +1,12 @@
-# EvalMesh-衡脉评测中台 (v3.4)
+# EvalMesh-衡脉评测中台 (v3.5)
 
-> **统一多项目质量度量与数据中台双向联动的企业级通用评测中枢**  
-> Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project & Data Middle Platform.
+> **统一多项目质量度量与三大中台（数据中台 EDP × 评测中台 EvalMesh × 安全风控中台 RiskShield）双向联动的企业级通用评测中枢**  
+> Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project with Data & Risk Control Middle Platforms.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Release](https://img.shields.io/badge/Version-3.4.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
+[![Release](https://img.shields.io/badge/Version-3.5.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
 
 ---
 
@@ -21,13 +21,11 @@
 
 ---
 
-## v3.4 生产交付闭环、全链路可观测性与灾备恢复
+## v3.5 三大中台 100% 双向闭环（EDP × EvalMesh × RiskShield）
 
-- **全平台灾备恢复闭环（Backup & Restore）**：在脱敏配置导出 (`GET /api/v1/auth/backup`) 基础上，新增事务性幂等恢复接口 (`POST /api/v1/auth/restore`) 与控制台「导入配置备份」按钮；导入前自动通过 SSRF 防护校验、为脱敏项目重新签发独立 API Key、已存在记录幂等跳过。
-- **生产级可观测性与标准 OpenAPI 3.0**：新增 `/api/v1/ready` 实时数据库就绪探针、`/api/v1/metrics/prometheus` Prometheus 指标端点（支持 `EVALMESH_METRICS_TOKEN` 独立抓取鉴权）、`/api/v1/openapi.json` 实时 OpenAPI 3.0.3 规范文档，以及生产 JSON / 开发单行结构化 HTTP 访问日志。
-- **容器与部署脚本安全加固**：生产 Dockerfile 引入 `npm prune --omit=dev` 剥离全部构建依赖并切换非 root `USER node`；阿里云一键部署脚本 (`deploy/aliyun/deploy-aliyun.sh`) 首次初始化自动生成 32 字节随机密钥、强管理员密码并默认开启 `EVALMESH_REQUIRE_AUTH=true` 与内网 SSRF 防护。
-- **前端工程韧性**：全局 `ErrorBoundary` 兜底隔离渲染异常，URL Hash 同步支持 F5 刷新留页与浏览器前进/后退。
-- **安全治理 & 通用评测基座（v3.1–v3.3）**：100% 严格四角色 RBAC、云元数据 SSRF/ReDoS/CSV 注入防护、AES-256-GCM 凭证加密、幂等血缘同步、无限自定义项目类型 + 12 大通用/AI 算子与温润「青瓷雅灰」设计体系。
+- **EvalMesh → RiskShield 原生安全反馈收紧**：新增 `riskshield-feedback` 下游回流通道，评测完成后自动提取安全分与失败样本，严格对齐 RiskShield `POST /api/v1/open/trimesh/eval-feedback` 契约投递（携带 `X-API-Key` + Outbox 重试），触发风控中台自动建单并收紧目标应用为 `FAIL_CLOSE`。
+- **RiskShield → EvalMesh 原生红队样本接收**：新增 `POST /api/v1/open/trimesh/riskshield-samples` 开放端点，支持原始报文 `X-RiskShield-Signature`（HMAC-SHA256 常量时间验签）与 `X-EvalMesh-Key` 双鉴权，将风控拦截的 Prompt 注入 / SQL 注入等红队样本自动写入线上异常池并支持一键沉淀为回归评测用例。
+- **生产交付与可观测基座（v3.4）**：全平台事务性幂等备份/恢复、`/api/v1/ready`、`/api/v1/metrics/prometheus`、`/api/v1/openapi.json`、结构化 HTTP 访问日志、全局 `ErrorBoundary`、Hash 刷新留页、非 root 加固容器镜像与阿里云独立子域名 HTTPS（`https://eval.zystop.cn`）正式上线。
 
 ---
 
@@ -52,7 +50,7 @@
 - [04-DEV-工程规范与开发指南](docs/04-DEV-工程规范与开发指南.md)
 - [05-ROADMAP-迭代规划](docs/05-ROADMAP-迭代规划.md)
 - [06-DELIVERY-项目交付与答辩指南](docs/06-DELIVERY-项目交付与答辩指南.md)
-- [07-ECOSYSTEM-三仓联动对接方案](docs/07-ECOSYSTEM-三仓联动对接方案.md)（直连 `enterprise-data-platform` + `knowledge-base-agent`）
+- [07-ECOSYSTEM-三仓联动对接方案](docs/07-ECOSYSTEM-三仓联动对接方案.md)（三大中台 `EDP × EvalMesh × RiskShield` + 业务项目 `knowledge-base-agent` 全景联动）
 - [跨项目与数据中台联调样例指南](examples/README.md)
 
 ---
@@ -69,7 +67,7 @@ npm run build
 # 3. 启动本地开发环境（后端 :4100 + 前端 :5173）
 npm run dev
 
-# 4. 运行类型检查与自动化测试（33/33 通过）
+# 4. 运行类型检查与自动化测试（34/34 通过）
 npm run typecheck
 npm test
 

@@ -176,7 +176,7 @@ export function App() {
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] text-xs text-slate-500">
-        正在初始化 EvalMesh-衡脉评测中台 v3.4...
+        正在初始化 EvalMesh-衡脉评测中台 v3.5...
       </div>
     );
   }
@@ -198,7 +198,7 @@ export function App() {
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-semibold tracking-tight text-slate-900">EvalMesh</span>
               <span className="rounded bg-teal-50 px-1.5 py-0 font-mono text-[10px] font-medium text-teal-700">
-                v3.4
+                v3.5
               </span>
             </div>
             <div className="text-[11px] text-slate-500">衡脉评测中台</div>

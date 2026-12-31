@@ -84,7 +84,7 @@ export function DataMeshPage({
     code: '',
     name: '',
     platformName: '星河数据中台',
-    sinkType: 'mock-dataplatform' as 'mock-dataplatform' | 'http-webhook',
+    sinkType: 'mock-dataplatform' as 'mock-dataplatform' | 'http-webhook' | 'riskshield-feedback',
     endpointUrl: 'mock://star-dp/api/v1/warehouse/ingest',
     targetTable: 'dws_evalmesh_run_metrics_di',
     enabled: true,
@@ -246,8 +246,8 @@ export function DataMeshPage({
   return (
     <div>
       <PageHeader
-        title="数据中台互联与开放生态中心"
-        description="打通「星河数据中台」DWD 样本拉取、DWS 宽表可靠回流（Outbox）以及外部业务项目的 Open API 线上异常样本沉淀"
+        title="三大中台互联与开放生态中心"
+        description="打通「数据中台 (EDP)」样本拉取与宽表回流、「安全风控中台 (RiskShield)」红队样本接收与安全门禁反向收紧，以及业务项目线上异常沉淀"
         actions={
           <>
             <button
@@ -846,16 +846,30 @@ export function DataMeshPage({
               <label className="mb-1 block font-medium text-slate-700">投递方式</label>
               <select
                 value={snkForm.sinkType}
-                onChange={(e) =>
-                  setSnkForm({
-                    ...snkForm,
-                    sinkType: e.target.value as 'mock-dataplatform' | 'http-webhook',
-                  })
-                }
+                onChange={(e) => {
+                  const nextType = e.target.value as
+                    | 'mock-dataplatform'
+                    | 'http-webhook'
+                    | 'riskshield-feedback';
+                  if (nextType === 'riskshield-feedback') {
+                    setSnkForm({
+                      ...snkForm,
+                      sinkType: nextType,
+                      platformName: 'RiskShield-盾脉安全风控中台',
+                      targetTable: 'trimesh_eval_feedback',
+                      endpointUrl: 'https://risk.zystop.cn/api/v1/open/trimesh/eval-feedback',
+                    });
+                  } else {
+                    setSnkForm({ ...snkForm, sinkType: nextType });
+                  }
+                }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2"
               >
                 <option value="mock-dataplatform">mock-dataplatform (内置仿真数仓)</option>
                 <option value="http-webhook">http-webhook (真实 HTTP 推送)</option>
+                <option value="riskshield-feedback">
+                  riskshield-feedback (RiskShield 安全风控中台反向收紧)
+                </option>
               </select>
             </div>
           </div>

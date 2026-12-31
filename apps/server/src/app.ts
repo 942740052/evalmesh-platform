@@ -36,7 +36,14 @@ export function createApp(db: EvalMeshDB): Express {
 
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: corsOrigin }));
-  app.use(express.json({ limit: '5mb' }));
+  app.use(
+    express.json({
+      limit: '5mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
   app.use(requestContextMiddleware);
   app.use(accessLogMiddleware);
   app.use(authContextMiddleware(db));

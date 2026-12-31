@@ -31,7 +31,8 @@
 - [x] **「青瓷雅灰」融洽视觉体系（v3.2）**：全面去除刺眼紫蓝与过多黑块，统一浅灰瓷画布、温润青黛（`#0F766E`）主色、浅色分屏登录页与浅色毛玻璃 Toast。
 - [x] **全链路安全加固与严格 RBAC（v3.3）**：全量后端写接口与审计/备份/导出严格对齐 4 角色矩阵，前端 UI 同步按角色置灰提示并展示受限横幅；落地云元数据 SSRF 拦截（含阿里云 `100.100.100.200`）、ReDoS 保护、CSV 公式注入中和、动态 JWT 密钥读取、CORS 白名单、非管理员 API Key 与备份 Webhook 脱敏、修复删除后 `run_no` 唯一键冲突与 `PAUSED` 项目拦截。
 - [x] **生产交付闭环、可观测性与灾备恢复（v3.4）**：新增事务性幂等恢复接口 `POST /api/v1/auth/restore` 与前端「导入配置备份」、`/api/v1/ready` 实时数据库探针、`/api/v1/metrics/prometheus`（支持 `EVALMESH_METRICS_TOKEN`）、`/api/v1/openapi.json` OpenAPI 3.0.3 实时规范、结构化 HTTP 访问日志、全局 React `ErrorBoundary` 与 URL Hash 持久化导航；生产 Dockerfile 切换 `npm prune --omit=dev` + 非 root `USER node`，阿里云一键部署脚本首次自动生成高强度随机密钥与管理员密码。
-- [x] **全量自动化验证**：33/33 单元 + 安全专项 + 集成（含备份恢复往返与单容器 SPA 托管）+ SDK 测试通过，全栈类型检查零错误，真实浏览器 E2E 验收零报错。
+- [x] **三大中台 100% 双向闭环（v3.5）**：打通 `EvalMesh × RiskShield × EDP` 三大中台——新增 `riskshield-feedback` 原生回流通道（安全评测不达标自动触发 RiskShield 建单与 `FAIL_CLOSE` 收紧）与 `POST /api/v1/open/trimesh/riskshield-samples` 红队样本接收端点（支持原始报文 HMAC-SHA256 验签与一键沉淀回归用例），并完成阿里云独立 HTTPS 子域名 `https://eval.zystop.cn` 上线。
+- [x] **全量自动化验证**：34/34 单元 + 安全专项 + 集成（含 RiskShield 双向联调、备份恢复往返与单容器 SPA 托管）+ SDK 测试通过，全栈类型检查零错误。
 
 ## Phase 5: 分布式集群与评测生态（v4.0 规划）
 - [ ] **分布式评测 Worker 集群**：引入 Redis/BullMQ 任务队列，支持万级样本分片并行评测。

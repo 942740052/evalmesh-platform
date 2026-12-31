@@ -4,6 +4,7 @@ import {
   ERROR_CODES,
   createTelemetrySchema,
   openTriggerRunSchema,
+  riskShieldRedTeamSampleSchema,
   type DataPlatformWideEvent,
 } from '@evalmesh/shared';
 import type { EvalMeshDB } from '../db/database.js';
@@ -141,6 +142,134 @@ export function createOpenApiRouter(db: EvalMeshDB): Router {
       records,
     });
   });
+
+  /**
+   * Native Tri-Platform inbound endpoint receiving red-team attack / false-positive samples
+   * pushed from RiskShield-盾脉安全风控中台 (`risk.redteam.sample`).
+   * Authenticates via `X-RiskShield-Signature` (HMAC-SHA256 with RISKSHIELD_WEBHOOK_SECRET)
+   * or `X-EvalMesh-Key` (project API key).
+   */
+  router.post(
+    '/trimesh/riskshield-samples',
+    validateBody(riskShieldRedTeamSampleSchema),
+    (req, res, next) => {
+      const apiKey = req.header('x-evalmesh-key')?.trim();
+      const sigHeader = req.header('x-riskshield-signature')?.trim();
+      const webhookSecret = process.env.RISKSHIELD_WEBHOOK_SECRET?.trim();
+
+      let keyProject: { id: string; code: string; name: string } | undefined;
+      let signatureValid = false;
+
+      if (apiKey) {
+        keyProject = db.sqlite
+          .prepare(`SELECT id, code, name FROM projects WHERE api_key = ? AND status = 'ACTIVE'`)
+          .get(apiKey) as { id: string; code: string; name: string } | undefined;
+      }
+
+      if (webhookSecret && sigHeader) {
+        const rawBody =
+          (req as Request & { rawBody?: string }).rawBody ?? JSON.stringify(req.body);
+        const expected = `sha256=${crypto
+          .createHmac('sha256', webhookSecret)
+          .update(rawBody, 'utf8')
+          .digest('hex')}`;
+        const a = Buffer.from(sigHeader);
+        const b = Buffer.from(expected);
+        signatureValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+      }
+
+      const requireAuth = process.env.EVALMESH_REQUIRE_AUTH === 'true';
+      if ((requireAuth || webhookSecret) && !keyProject && !signatureValid) {
+        next(
+          new AppError(
+            401,
+            ERROR_CODES.UNAUTHORIZED,
+            '缺少或无效的风控中台鉴权凭据（请提供有效 X-RiskShield-Signature 或 X-EvalMesh-Key）',
+          ),
+        );
+        return;
+      }
+
+      const body = req.body as ReturnType<typeof riskShieldRedTeamSampleSchema.parse>;
+
+      // Resolve target project: exact projectCode match -> API key project -> first active project
+      const matchedProject =
+        (db.sqlite
+          .prepare(`SELECT id, code, name FROM projects WHERE code = ?`)
+          .get(body.projectCode) as { id: string; code: string; name: string } | undefined) ??
+        keyProject ??
+        (db.sqlite
+          .prepare(`SELECT id, code, name FROM projects ORDER BY created_at ASC LIMIT 1`)
+          .get() as { id: string; code: string; name: string } | undefined);
+
+      if (!matchedProject) {
+        next(
+          new AppError(
+            404,
+            ERROR_CODES.NOT_FOUND,
+            `未找到可关联的目标项目 (${body.projectCode})，请先在评测中台注册项目`,
+          ),
+        );
+        return;
+      }
+
+      const id = genId('tel');
+      const now = nowIso();
+      const traceId = body.eventId ?? `rs_${genId('red')}`;
+      const normalizedInput =
+        typeof body.input === 'string' ? { query: body.input, prompt: body.input } : body.input;
+      const normalizedOutput = {
+        blockedBy: body.sourcePlatform,
+        expectedVerdict: body.expectedVerdict,
+        riskScore: body.riskScore,
+        category: body.category,
+      };
+      const metadata = {
+        sourcePlatform: body.sourcePlatform,
+        eventType: body.eventType,
+        scene: body.scene,
+        category: body.category,
+        expectedVerdict: body.expectedVerdict,
+        riskScore: body.riskScore,
+        reportedProjectCode: body.projectCode,
+        capturedAt: body.capturedAt ?? now,
+        signatureVerified: signatureValid,
+      };
+
+      db.sqlite
+        .prepare(
+          `INSERT INTO telemetry_traces (
+            id, project_id, trace_id, version, input_json, output_json, latency_ms, user_feedback, metadata_json, promoted_dataset_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 0, 'thumbs_down', ?, NULL, ?)`,
+        )
+        .run(
+          id,
+          matchedProject.id,
+          traceId,
+          `riskshield-${body.scene.toLowerCase()}`,
+          JSON.stringify(normalizedInput),
+          JSON.stringify(normalizedOutput),
+          JSON.stringify(metadata),
+          now,
+        );
+
+      sendSuccess(
+        req,
+        res,
+        {
+          id,
+          projectCode: matchedProject.code,
+          reportedProjectCode: body.projectCode,
+          traceId,
+          category: body.category,
+          riskScore: body.riskScore,
+          signatureVerified: signatureValid,
+          acceptedAt: now,
+        },
+        201,
+      );
+    },
+  );
 
   router.use(requireProjectApiKey);
 

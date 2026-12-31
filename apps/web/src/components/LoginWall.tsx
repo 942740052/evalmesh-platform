@@ -68,7 +68,7 @@ export function LoginWall({
           <div className="flex items-baseline gap-2">
             <span className="text-base font-semibold tracking-tight text-slate-900">EvalMesh</span>
             <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-teal-700 ring-1 ring-teal-200/80">
-              v3.4
+              v3.5
             </span>
           </div>
         </div>
@@ -124,7 +124,7 @@ export function LoginWall({
               EvalMesh · 衡脉评测中台
             </span>
             <span className="rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-700">
-              v3.4
+              v3.5
             </span>
           </div>
 

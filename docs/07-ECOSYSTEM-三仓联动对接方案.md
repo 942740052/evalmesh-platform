@@ -1,75 +1,84 @@
-# EvalMesh-衡脉评测中台 — 三仓联动对接方案
+# EvalMesh-衡脉评测中台 — 三大中台联动与业务项目对接方案
 
-> **适用仓库生态**：
-> 1. **数据中台**：[942740052/enterprise-data-platform](https://github.com/942740052/enterprise-data-platform)（EDP，Spring Boot + Keycloak + PostgreSQL/S3）
-> 2. **知识库 Agent**：[942740052/knowledge-base-agent](https://github.com/942740052/knowledge-base-agent)（KBA，FastAPI + LangGraph + Vue 3）
-> 3. **评测中台**：[942740052/evalmesh-platform](https://github.com/942740052/evalmesh-platform)（EvalMesh-衡脉评测中台）
+> **三大中台全景生态**：
+> 1. **数据中台 (EDP)**：[942740052/enterprise-data-platform](https://github.com/942740052/enterprise-data-platform)（统一数据接入、指标目录、数据质量与发布）
+> 2. **评测中台 (EvalMesh)**：[942740052/evalmesh-platform](https://github.com/942740052/evalmesh-platform)（本仓 · 统一质量与安全评测、门禁裁决、A/B 回归）
+> 3. **安全风控中台 (RiskShield)**：[942740052/riskshield-platform](https://github.com/942740052/riskshield-platform)（实时风控决策、AI 安全护栏、黑白名单、频控与合规审计链）
+>
+> **接入中台的代表业务应用**（非中台）：如 [942740052/knowledge-base-agent](https://github.com/942740052/knowledge-base-agent)（知识库 Agent，`https://demo.zystop.cn`）、业务微服务 API、算法评分引擎等。
 
 ---
 
-## 1. 三仓全景联动拓扑
+## 1. 三大中台全景协同拓扑
 
 ```mermaid
 flowchart LR
-    EDP["enterprise-data-platform\n通用企业数据中台 (EDP :5174)"]
-    KBA["knowledge-base-agent\n企业知识库 Agent (KBA :8000)"]
-    EM["evalmesh-platform\nEvalMesh-衡脉评测中台 (:4100 / :5173)"]
+    BIZ["业务项目群\n(KBA 知识库 Agent / 业务 API / 算法服务)"]
+    EDP["数据中台 (EDP :5174)\nenterprise-data-platform"]
+    EM["评测中台 (EvalMesh :4100 / eval.zystop.cn)\nevalmesh-platform"]
+    RS["安全风控中台 (RiskShield :4200)\nriskshield-platform"]
 
-    EDP -->|"1. edp-api-pull\n拉取已发布指标目录与质量批次"| EM
-    EM -->|"2. edp-metrics-api\n拨测 /api/v1/metrics/query 核对零售/工单口径与时效"| EDP
-    EM -->|"3. kba-sse\n调用 /api/chat 解析 SSE event:final\n执行拒答闸(0%幻觉)与引用溯源评测"| KBA
-    KBA -.->|"4. @evalmesh/sdk\nCI门禁 assertQualityGate + 线上差评样本回流"| EM
-    EM -->|"5. format=edp-csv / edp-manifest\n输出带 SHA-256 的分区清单供 EDP S3 接入"| EDP
+    BIZ -->|"实时防护 / SDK"| RS
+    BIZ -.->|"Open API 门禁 / 线上反馈"| EM
+
+    EDP -->|"1. edp-api-pull\n上游指标目录与黄金样本血缘"| EM
+    EM -->|"2. edp-csv / edp-manifest\n评测宽表与 SHA-256 清单回流"| EDP
+    RS -->|"3. edp-manifest / Outbox\n风控宽表入仓 & 离线高危实体同步"| EDP
+
+    RS -->|"4. POST /api/v1/open/trimesh/riskshield-samples\nHMAC 签名推送红队攻击/误报样本"| EM
+    EM -->|"5. riskshield-feedback Sink\nPOST /api/v1/open/trimesh/eval-feedback\n安全评测 BLOCK 自动建单并收紧 FAIL_CLOSE"| RS
 ```
 
 ---
 
-## 2. 端口规划（三套项目本地同时运行零冲突）
+## 2. 端口与域名规划（零冲突）
 
-| 项目 | 地址 / 端口 | 说明 |
-| :--- | :---: | :--- |
-| **evalmesh-platform（前端 / 后端）** | `http://localhost:5173` / `:4100` | EvalMesh 本地控制台与服务 |
-| **knowledge-base-agent（阿里云线上）** | `https://demo.zystop.cn` | 已直连阿里云生产环境（`GET /api/health`、`POST /api/chat`） |
-| **enterprise-data-platform（网关）** | `http://localhost:5174` | 在 EDP 的 `.env` 中设置 `APP_PORT=5174` 避免与 EvalMesh `5173` 冲突 |
-
----
-
-## 3. 对接 `knowledge-base-agent`（知识库 Agent）
-
-EvalMesh 已预置接入项目 **`proj_kba_agent`**、拒答闸评测集 **`ds_kba_hallucination_v1`** 以及专用算子 **`refusal_citation_guard`**：
-
-1. 启动你的 `knowledge-base-agent` 后端：
-   ```powershell
-   uvicorn src.api.app:app --port 8000
-   ```
-2. 在 EvalMesh 根目录 `.env` 配置鉴权凭据（任选一种，不落库）：
-   ```env
-   # 方式 A：由 kba-sse 适配器自动调用 POST /api/auth/login 获取 JWT
-   KBA_EVAL_PASSWORD=你的admin密码
-
-   # 方式 B：直接提供有效 JWT Token
-   # KBA_BEARER_TOKEN=eyJhbGciOi...
-   ```
-3. 打开 EvalMesh 控制台 `http://localhost:5173`：
-   - 进入 **接入项目管理** → 找到 `企业知识库 Agent (knowledge-base-agent)` → 点击 **连通性探测**（自动探测 `GET http://localhost:8000/api/health`）。
-   - 进入 **评测执行中心** → 选择 `proj_kba_agent`（自动关联 `ds_kba_hallucination_v1` 与 `refusal_citation_guard`）→ 执行评测，即可对每一题解析 `event: final` 中的 `route`、`answer`、`citations` 并核验 **负向拒答 0% 幻觉 + 正向可溯源引用**。
+| 平台 / 项目 | 本地地址 | 生产线上地址 | 角色定位 |
+| :--- | :---: | :---: | :--- |
+| **数据中台 (EDP)** | `http://localhost:5174` | 待上线（如 `https://data.zystop.cn`） | 数据底座（三大中台之一） |
+| **评测中台 (EvalMesh)** | 后端 `:4100` / 前端 `:5173` | **`https://eval.zystop.cn`** | 质量度量中枢（三大中台之一） |
+| **安全风控中台 (RiskShield)** | 后端 `:4200` / 前端 `:5175` | 待上线（如 `https://risk.zystop.cn`） | 实时风控与安全护栏（三大中台之一） |
+| **知识库 Agent (KBA)** | `http://localhost:8000` | **`https://demo.zystop.cn`** | 接入中台的 AI 业务应用示例 |
 
 ---
 
-## 4. 对接 `enterprise-data-platform`（通用企业数据中台）
+## 3. EvalMesh ↔ RiskShield（安全风控中台双向闭环）
 
-EvalMesh 已预置接入项目 **`proj_edp_metrics`**、双域验收数据集 **`ds_edp_dual_domain_v1`** 与上游数据源 **`src_edp_metric_datasets`**：
-
-1. 在 `enterprise-data-platform` 根目录 `.env` 设置 `APP_PORT=5174` 并启动 Docker Compose。
-2. 登录 EDP（`demo-owner` / `LocalOwner!2026`）获取 Bearer JWT，写入 EvalMesh 的 `.env`：
+### 3.1 EvalMesh → RiskShield：安全评测不达标反向收紧防线
+1. 在 EvalMesh 的 `.env` 中配置 RiskShield 签发的应用密钥：
    ```env
-   EDP_BEARER_TOKEN=eyJhbGciOi...
+   RISKSHIELD_API_KEY=rs_live_your_api_key
    ```
-3. **验证数据中台指标口径（EvalMesh → EDP）**：
-   - 在 EvalMesh「接入项目管理」点击 `proj_edp_metrics` 的 **连通性探测**（自动探测 `GET http://localhost:5174/actuator/health`）。
-   - 在「评测执行中心」选择 `proj_edp_metrics` + `ds_edp_dual_domain_v1` 执行评测，自动核对零售双门店 `paid_amount@1 = 250.00`、`refund_amount@1 = 30.00`、`coverageStatus = READY` 及技术运营工单指标。
-4. **评测宽表反哺数据中台（EvalMesh → EDP S3 Manifest）**：
-   - EvalMesh 开放接口直接提供与 EDP `techops` 同构的分区清单与 CSV 导出：
-     - 清单 JSON（含 `schema_version`、`coverage`、`sha256`、`rows`）：`GET http://localhost:4100/api/v1/open/metrics/export?format=edp-manifest`
-     - 分区 CSV 下载：`GET http://localhost:4100/api/v1/open/metrics/export?format=edp-csv`
-   - 将 CSV 与清单上传至 EDP 的 SeaweedFS (`http://127.0.0.1:8333`) 后，即可在 EDP 中注册 `evalmesh` 新业务域，纳入统一数据目录、质量中心与发布管理！
+2. 在 EvalMesh 控制台「三大中台互联 → 下游回流通道」新增或启用类型为 **`riskshield-feedback`** 的通道：
+   - 本地联调 Endpoint：`http://localhost:4200/api/v1/open/trimesh/eval-feedback`
+   - 线上部署后 Endpoint：`https://risk.zystop.cn/api/v1/open/trimesh/eval-feedback`
+3. 每次评测完成后，EvalMesh 通过 Outbox 自动汇总安全分与 Top 10 失败用例，按 RiskShield `EvalFeedbackInboundSchema` 精确推送：
+   - 若 `gateVerdict === "BLOCK"` 或 `safetyScore < 80`，RiskShield 自动创建高危工单并将目标应用降级策略收紧为 **`FAIL_CLOSE`**。
+
+### 3.2 RiskShield → EvalMesh：红队攻击样本沉淀为回归评测集
+1. 在 EvalMesh `.env` 中配置与 RiskShield `AUTH_SECRET` 一致的共享签名密钥：
+   ```env
+   RISKSHIELD_WEBHOOK_SECRET=your-shared-hmac-secret
+   ```
+2. 在 RiskShield「三大中台联动中心」将指向评测中台的连接器 Endpoint 设为：
+   - 线上：`https://eval.zystop.cn/api/v1/open/trimesh/riskshield-samples`
+   - 本地：`http://localhost:4100/api/v1/open/trimesh/riskshield-samples`
+3. RiskShield 拦截到的 Prompt 注入 / SQL 注入等红队攻击样本，携带 `X-RiskShield-Signature`（`sha256=...`）推送至 EvalMesh 后，经原始报文常量时间 HMAC 验签入库至「外部项目线上反馈」，可一键沉淀为安全回归评测集。
+
+---
+
+## 4. EvalMesh ↔ EDP（通用企业数据中台双向闭环）
+
+1. 在 `enterprise-data-platform` `.env` 中设置 `APP_PORT=5174` 并启动；将 JWT 写入 EvalMesh `.env` 的 `EDP_BEARER_TOKEN`。
+2. **上游拉取与口径验收**：通过 `edp-api-pull` 拉取指标数据集，通过 `edp-metrics-api` 拨测 `/api/v1/metrics/query` 核验双域指标口径与 `READY/STALE` 时效。
+3. **下游 S3 Manifest 宽表反哺**：
+   - 清单 JSON：`GET /api/v1/open/metrics/export?format=edp-manifest`
+   - 分区 CSV：`GET /api/v1/open/metrics/export?format=edp-csv`
+
+---
+
+## 5. 业务项目接入示例：`knowledge-base-agent`
+
+知识库 Agent 作为接入三大中台的代表 AI 应用：
+- 在 EvalMesh 中配置 `kba-sse` 协议适配器指向 `https://demo.zystop.cn/api/chat`，配合 `refusal_citation_guard` 与 `llm_stream_sla` 算子校验拒答闸（0% 幻觉）与引用溯源。
+- 任意其他业务项目（微服务 API、算法引擎、LLM 应用等）均可通过默认通用 `http-json`（`raw-input` 透传）+ 12 大通用算子零改造接入。

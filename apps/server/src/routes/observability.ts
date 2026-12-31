@@ -5,7 +5,7 @@ import type { EvalMeshDB } from '../db/database.js';
 import { getActiveRunCount } from '../engine/runner.js';
 import { sendSuccess } from '../middleware/context.js';
 
-export const APP_VERSION = '3.4.0';
+export const APP_VERSION = '3.5.0';
 
 function checkDatabaseHealth(db: EvalMeshDB): {
   ok: boolean;
@@ -249,6 +249,14 @@ function buildOpenApiSpec() {
           summary: '线上真实流量与 Badcase 上报接口（通过 X-EvalMesh-Key 鉴权）',
           security: [{ apiKeyAuth: [] }],
           responses: { '201': { description: '上报成功' } },
+        },
+      },
+      '/open/trimesh/riskshield-samples': {
+        post: {
+          tags: ['Open API'],
+          summary: '三大中台联动：接收 RiskShield 安全风控中台推送的红队攻击/误报样本（支持 X-RiskShield-Signature 或 X-EvalMesh-Key）',
+          security: [{ apiKeyAuth: [] }],
+          responses: { '201': { description: '红队样本已进入线上反馈池' } },
         },
       },
       '/open/metrics/export': {

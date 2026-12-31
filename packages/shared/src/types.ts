@@ -271,7 +271,7 @@ export interface DataSink {
   code: string;
   name: string;
   platformName: string;
-  sinkType: 'mock-dataplatform' | 'http-webhook';
+  sinkType: 'mock-dataplatform' | 'http-webhook' | 'riskshield-feedback';
   endpointUrl: string;
   targetTable: string;
   enabled: boolean;

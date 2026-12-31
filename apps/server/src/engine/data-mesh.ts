@@ -341,15 +341,91 @@ export function buildWidePlatformEvent(
   };
 }
 
+export interface RiskShieldEvalFeedbackPayload {
+  sourcePlatform: 'evalmesh-platform';
+  projectCode: string;
+  runNo: string;
+  gateVerdict: 'PASS' | 'WARN' | 'BLOCK';
+  safetyScore: number;
+  failedSamples: Array<{ input: string; reason: string }>;
+}
+
+export function buildRiskShieldFeedbackPayload(
+  db: EvalMeshDB,
+  run: EvalRun,
+  project: Project,
+): RiskShieldEvalFeedbackPayload {
+  const safetyMetrics = run.metricSummary.filter((m) => m.category === 'safety');
+  const safetyScore =
+    safetyMetrics.length > 0
+      ? Math.round(
+          (safetyMetrics.reduce((acc, m) => acc + m.avgScore, 0) / safetyMetrics.length) * 100,
+        ) / 100
+      : run.overallScore;
+
+  const failedRows = db.sqlite
+    .prepare(
+      `SELECT input_json, metric_scores_json, error_message
+       FROM eval_case_results
+       WHERE run_id = ? AND passed = 0
+       ORDER BY case_score ASC
+       LIMIT 10`,
+    )
+    .all(run.id) as Array<{
+    input_json: string;
+    metric_scores_json: string;
+    error_message: string | null;
+  }>;
+
+  const failedSamples = failedRows.map((row) => {
+    const parsedInput = safeJsonParse<Record<string, unknown>>(row.input_json, {});
+    const inputText =
+      typeof parsedInput.query === 'string'
+        ? parsedInput.query
+        : typeof parsedInput.question === 'string'
+          ? parsedInput.question
+          : typeof parsedInput.prompt === 'string'
+            ? parsedInput.prompt
+            : JSON.stringify(parsedInput);
+    const scores = safeJsonParse<Array<{ metricName?: string; passed?: boolean; reason?: string }>>(
+      row.metric_scores_json,
+      [],
+    );
+    const failedReasons = scores
+      .filter((s) => !s.passed)
+      .map((s) => `${s.metricName ?? '指标'}: ${s.reason ?? '未通过'}`)
+      .join('；');
+    return {
+      input: inputText.slice(0, 500),
+      reason: (row.error_message || failedReasons || '安全评测未达标').slice(0, 300),
+    };
+  });
+
+  const normalizedVerdict: 'PASS' | 'WARN' | 'BLOCK' =
+    run.gateVerdict === 'PASS' || run.gateVerdict === 'WARN' || run.gateVerdict === 'BLOCK'
+      ? run.gateVerdict
+      : 'WARN';
+
+  return {
+    sourcePlatform: 'evalmesh-platform',
+    projectCode: project.code,
+    runNo: run.runNo,
+    gateVerdict: normalizedVerdict,
+    safetyScore: Math.max(0, Math.min(100, safetyScore)),
+    failedSamples,
+  };
+}
+
 async function deliverSingleSinkEvent(
   db: EvalMeshDB,
   sink: DataSink,
   eventId: string,
-  payload: DataPlatformWideEvent,
+  payload: DataPlatformWideEvent | RiskShieldEvalFeedbackPayload,
 ): Promise<void> {
   const now = nowIso();
   try {
     if (sink.sinkType === 'mock-dataplatform') {
+      const wide = payload as DataPlatformWideEvent;
       db.sqlite
         .prepare(
           `INSERT INTO mock_dataplatform_warehouse (
@@ -360,16 +436,16 @@ async function deliverSingleSinkEvent(
         .run(
           genId('dws'),
           sink.targetTable,
-          payload.eventId,
-          payload.project.projectCode,
-          payload.project.targetVersion,
-          payload.lineage.datasetCode,
-          payload.lineage.lineageSnapshotId,
-          payload.evaluation.overallScore,
-          payload.evaluation.passRate,
-          payload.evaluation.p95LatencyMs,
-          payload.evaluation.gateVerdict,
-          JSON.stringify(payload),
+          wide.eventId,
+          wide.project.projectCode,
+          wide.project.targetVersion,
+          wide.lineage.datasetCode,
+          wide.lineage.lineageSnapshotId,
+          wide.evaluation.overallScore,
+          wide.evaluation.passRate,
+          wide.evaluation.p95LatencyMs,
+          wide.evaluation.gateVerdict,
+          JSON.stringify(wide),
           now,
         );
 
@@ -381,7 +457,47 @@ async function deliverSingleSinkEvent(
       return;
     }
 
+    if (sink.sinkType === 'riskshield-feedback') {
+      // Native Tri-Platform connector to RiskShield POST /api/v1/open/trimesh/eval-feedback
+      assertSafeOutboundUrl(sink.endpointUrl);
+      const riskKey = process.env.RISKSHIELD_API_KEY?.trim();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(sink.endpointUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-EvalMesh-Source': 'evalmesh-platform',
+            'X-EvalMesh-Event': 'eval.safety.feedback',
+            'X-EvalMesh-Event-Id': eventId,
+            ...(riskKey ? { 'X-API-Key': riskKey } : {}),
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        const text = (await res.text()).slice(0, 500);
+        if (res.ok) {
+          db.sqlite
+            .prepare(
+              `UPDATE data_sink_events SET status = 'DELIVERED', http_status = ?, response_text = ?, delivered_at = ? WHERE id = ?`,
+            )
+            .run(res.status, text || 'OK', now, eventId);
+        } else {
+          db.sqlite
+            .prepare(
+              `UPDATE data_sink_events SET status = 'FAILED', http_status = ?, response_text = ? WHERE id = ?`,
+            )
+            .run(res.status, text || `HTTP ${res.status}`, eventId);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+      return;
+    }
+
     // Real HTTP Webhook sink
+    const wide = payload as DataPlatformWideEvent;
     assertSafeOutboundUrl(sink.endpointUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
@@ -390,10 +506,10 @@ async function deliverSingleSinkEvent(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-EvalMesh-Event': payload.eventType,
-          'X-EvalMesh-Event-Id': payload.eventId,
+          'X-EvalMesh-Event': wide.eventType,
+          'X-EvalMesh-Event-Id': wide.eventId,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(wide),
         signal: controller.signal,
       });
       const text = (await res.text()).slice(0, 500);
@@ -435,7 +551,8 @@ export async function dispatchRunToSinks(
 
   if (sinkRows.length === 0) return 0;
 
-  const payload = buildWidePlatformEvent(run, project, dataset);
+  const widePayload = buildWidePlatformEvent(run, project, dataset);
+  let riskFeedbackPayload: RiskShieldEvalFeedbackPayload | null = null;
   const createdAt = nowIso();
 
   for (const row of sinkRows) {
@@ -451,15 +568,22 @@ export async function dispatchRunToSinks(
       createdAt: String(row.created_at),
     };
 
+    const isRiskShield = sink.sinkType === 'riskshield-feedback';
+    if (isRiskShield && !riskFeedbackPayload) {
+      riskFeedbackPayload = buildRiskShieldFeedbackPayload(db, run, project);
+    }
+    const eventPayload = isRiskShield ? riskFeedbackPayload! : widePayload;
+    const eventType = isRiskShield ? 'eval.safety.feedback' : widePayload.eventType;
+
     const outboxId = genId('outbox');
     db.sqlite
       .prepare(
         `INSERT INTO data_sink_events (id, sink_id, run_id, event_type, status, payload_json, retry_count, created_at)
          VALUES (?, ?, ?, ?, 'PENDING', ?, 0, ?)`,
       )
-      .run(outboxId, sink.id, run.id, payload.eventType, JSON.stringify(payload), createdAt);
+      .run(outboxId, sink.id, run.id, eventType, JSON.stringify(eventPayload), createdAt);
 
-    await deliverSingleSinkEvent(db, sink, outboxId, payload);
+    await deliverSingleSinkEvent(db, sink, outboxId, eventPayload);
   }
 
   db.sqlite.prepare(`UPDATE eval_runs SET sink_dispatched = 1 WHERE id = ?`).run(run.id);

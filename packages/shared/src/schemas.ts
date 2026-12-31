@@ -146,6 +146,19 @@ export const createTelemetrySchema = z.object({
   metadata: z.record(z.unknown()).default({}),
 });
 
+export const riskShieldRedTeamSampleSchema = z.object({
+  eventId: z.string().min(1).max(120).optional(),
+  eventType: z.string().max(80).default('risk.redteam.sample'),
+  sourcePlatform: z.string().max(80).default('riskshield-platform'),
+  projectCode: z.string().min(1).max(80),
+  scene: z.string().max(80).default('LLM_INPUT'),
+  category: z.string().max(80).default('SECURITY_ATTACK'),
+  input: z.union([z.string().min(1), z.record(z.unknown())]),
+  expectedVerdict: z.string().max(40).default('BLOCK'),
+  riskScore: z.number().min(0).max(100).default(90),
+  capturedAt: z.string().optional(),
+});
+
 export const promoteTelemetrySchema = z.object({
   datasetId: z.string().min(1),
   expected: z.record(z.unknown()),
@@ -176,7 +189,7 @@ export const createDataSinkSchema = z.object({
     .regex(/^[a-z0-9_-]+$/),
   name: z.string().min(2).max(100),
   platformName: z.string().min(2).max(100),
-  sinkType: z.enum(['mock-dataplatform', 'http-webhook']).default('mock-dataplatform'),
+  sinkType: z.enum(['mock-dataplatform', 'http-webhook', 'riskshield-feedback']).default('mock-dataplatform'),
   endpointUrl: z.string().min(1).max(500),
   targetTable: z.string().min(1).max(120),
   enabled: z.boolean().default(true),

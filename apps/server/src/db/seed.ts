@@ -1009,6 +1009,27 @@ export function ensurePhase2Seed(db: EvalMeshDB): void {
       );
   }
 
+  const rsSink = db.sqlite
+    .prepare(`SELECT id FROM data_sinks WHERE code = 'sink_riskshield_feedback'`)
+    .get();
+  if (!rsSink) {
+    db.sqlite
+      .prepare(
+        `INSERT INTO data_sinks (
+          id, code, name, platform_name, sink_type, endpoint_url, target_table, enabled, created_at
+        ) VALUES (?, ?, ?, ?, 'riskshield-feedback', ?, ?, 0, ?)`,
+      )
+      .run(
+        'sink_riskshield_feedback',
+        'sink_riskshield_feedback',
+        'RiskShield-盾脉安全风控中台 · 安全门禁反向收紧',
+        'RiskShield-盾脉安全风控中台',
+        'http://localhost:4200/api/v1/open/trimesh/eval-feedback',
+        'trimesh_eval_feedback',
+        now,
+      );
+  }
+
   const kbaProj = db.sqlite
     .prepare(`SELECT id FROM projects WHERE code = 'proj_kba_agent'`)
     .get();
