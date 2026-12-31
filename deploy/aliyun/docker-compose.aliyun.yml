@@ -13,16 +13,11 @@ services:
       PORT: "4100"
       SERVE_STATIC_WEB: "true"
       EVALMESH_DB_PATH: "/app/data/evalmesh.db"
-      NODE_OPTIONS: "--max-old-space-size=256"
-      # 生产建议在 .env 中覆盖以下变量：
-      # EVALMESH_REQUIRE_AUTH=true
-      # EVALMESH_SEED_DEMO=false
-      # EVALMESH_CONCURRENCY=4
-      # EVALMESH_ENABLE_SCHEDULER=false
-      # EVALMESH_SECRET_KEY=<32byte-random>
-      # EVALMESH_ADMIN_PASSWORD=<strong-password>
+      NODE_OPTIONS: "--max-old-space-size=256 --no-warnings=ExperimentalWarning"
     volumes:
       - evalmesh_prod_data:/app/data
+    security_opt:
+      - no-new-privileges:true
     mem_limit: 320m
     restart: unless-stopped
 

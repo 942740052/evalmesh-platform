@@ -4,8 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 
 export class EvalMeshDB {
   public readonly sqlite: DatabaseSync;
+  public readonly dbPath: string;
 
   constructor(dbPath: string) {
+    this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }

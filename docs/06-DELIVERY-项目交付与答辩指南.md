@@ -32,5 +32,20 @@
 3. **跑一次真实评测 + 导出报告**：进入「评测执行中心」→ 发起 `v2.4.0-rc1`（PASS）与 `v2.0.0-bad`（BLOCK）评测 → 展示 `LLM 裁判多维质检` 评语并点击「导出 Markdown 质量报告」。
 4. **展示版本对比与回归防线**：进入「多版本对比」→ 展示雷达图、P95 延迟下降与逐条用例升降差异。
 5. **展示数据回流与线上闭环**：进入「数据中台互联」→ 展示星河 DWS 宽表入仓记录、模拟 Open API 线上上报并一键沉淀为回归用例。
-6. **展示企业治理能力**：进入「巡检与告警」看门禁阻断自动派发的告警记录；进入「权限与审计」一键切换角色体验 RBAC 与全链路审计日志。
+6. **展示企业治理能力**：进入「巡检与告警」看门禁阻断自动派发的告警记录；进入「权限与审计」一键切换角色体验 RBAC 与全链路审计日志，并在「生产运行环境与裁判配置」中演示导出/导入配置备份与 OpenAPI 3.0 / Prometheus 端点。
 7. **终端实测三进程真实跨服务联调**：执行 `npm run demo:mesh`，展示业务服务 (`:4201`) + 数据中台桥接服务 (`:4202`) + 衡脉中台 (`:4100`) 真实 HTTP 互通闭环！
+
+---
+
+## 4. 生产环境上线验收清单 (Go-Live Checklist)
+
+在阿里云或任意企业生产环境交付前，逐项核对以下 8 项检查：
+
+1. **一键安全初始化**：执行 `bash deploy/aliyun/deploy-aliyun.sh`（首次自动生成 32 字节随机 `EVALMESH_JWT_SECRET`、`EVALMESH_SECRET_KEY`、`EVALMESH_EXPORT_KEY`、`EVALMESH_METRICS_TOKEN` 及高强度 `EVALMESH_ADMIN_PASSWORD`，权限 `600`）。
+2. **强认证与纯净模式**：确认 `.env` 中 `NODE_ENV=production`、`EVALMESH_REQUIRE_AUTH=true`、`EVALMESH_SEED_DEMO=false`、`EVALMESH_BLOCK_PRIVATE_URLS=true` 且已设置真实 `CORS_ORIGIN` 白名单。
+3. **非 root 容器运行**：通过 `docker exec evalmesh-allinone id` 确认进程运行于 `uid=1000(node)` 非特权用户，且 `no-new-privileges` 已生效。
+4. **HTTPS 与反向代理**：使用 `deploy/aliyun/nginx.evalmesh.conf` 配置域名（如 `eval.zystop.cn`）并通过 `certbot --nginx` 签发 TLS 证书。
+5. **就绪探针验证**：访问 `https://<domain>/api/v1/ready`，确认返回 `status: "UP"`, `db: "OK"`, `version: "3.4.0"`。
+6. **监控与文档对接**：将 `/api/v1/metrics/prometheus`（携带 `EVALMESH_METRICS_TOKEN`）接入 Prometheus / Grafana，并将 `/api/v1/openapi.json` 导入团队 Apifox / Postman。
+7. **灾备演练**：在「权限与审计 → 生产运行环境」执行一次「导出平台配置备份 (JSON)」并在测试实例点击「导入配置备份」验证可重复幂等恢复。
+8. **自动化质量门禁**：确认 CI 流水线（`.github/workflows/ci.yml`）中 `npm run build`、`npm run typecheck` 与 `npm test`（33/33）全部绿灯通过。

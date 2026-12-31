@@ -41,7 +41,9 @@ export function assertSafeOutboundUrl(
   // Allow internal virtual schemes only when explicitly permitted
   if (
     options?.allowMockSchemes &&
-    (trimmed.startsWith('simulator://') || trimmed.startsWith('mock://'))
+    (trimmed.startsWith('simulator://') ||
+      trimmed.startsWith('mock://') ||
+      trimmed.startsWith('internal://'))
   ) {
     return null;
   }

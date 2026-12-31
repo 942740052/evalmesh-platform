@@ -10,10 +10,11 @@ import {
   AppError,
   errorHandler,
   requestContextMiddleware,
-  sendSuccess,
 } from './middleware/context.js';
+import { accessLogMiddleware } from './middleware/logger.js';
 import { authContextMiddleware, autoAuditMiddleware } from './middleware/auth.js';
 import { createRateLimiter } from './middleware/rate-limit.js';
+import { createObservabilityRouter } from './routes/observability.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createDashboardRouter } from './routes/dashboard.js';
 import { createProjectsRouter } from './routes/projects.js';
@@ -37,17 +38,11 @@ export function createApp(db: EvalMeshDB): Express {
   app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: '5mb' }));
   app.use(requestContextMiddleware);
+  app.use(accessLogMiddleware);
   app.use(authContextMiddleware(db));
   app.use(autoAuditMiddleware(db));
 
-  app.get('/api/v1/health', (req, res) => {
-    sendSuccess(req, res, {
-      service: 'EvalMesh-衡脉评测中台',
-      status: 'UP',
-      version: '3.3.0',
-      uptimeSec: Math.round(process.uptime()),
-    });
-  });
+  app.use('/api/v1', createObservabilityRouter(db));
 
   const loginLimiter = createRateLimiter({
     windowMs: 5 * 60_000,
@@ -79,8 +74,8 @@ export function createApp(db: EvalMeshDB): Express {
       process.env.WEB_DIST_DIR ?? path.resolve(__dirname, '../../../web/dist');
     if (fs.existsSync(webDistDir)) {
       app.use(express.static(webDistDir));
-      app.get('*', (req, res, next) => {
-        if (req.path.startsWith('/api/')) {
+      app.use((req, res, next) => {
+        if (req.method !== 'GET' || req.path.startsWith('/api/')) {
           next();
           return;
         }

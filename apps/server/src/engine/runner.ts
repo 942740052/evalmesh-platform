@@ -147,6 +147,10 @@ export function getRunById(db: EvalMeshDB, runId: string): EvalRun | null {
 const activeRuns = new Set<string>();
 const cancelledRuns = new Set<string>();
 
+export function getActiveRunCount(): number {
+  return activeRuns.size;
+}
+
 export function cancelEvaluationRun(runId: string): boolean {
   if (!activeRuns.has(runId)) return false;
   cancelledRuns.add(runId);

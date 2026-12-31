@@ -11,11 +11,30 @@ import {
 import { mapDatasetRow, mapGateRow, mapMetricRow, mapProjectRow } from '../engine/runner.js';
 import { mapAlertChannelRow, mapScheduleRow } from '../engine/governance.js';
 import { maskWebhookUrl, sanitizeProjectForApi } from '../utils/crypto.js';
+import { assertSafeOutboundUrl } from '../utils/url-guard.js';
+import { APP_VERSION } from './observability.js';
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(4).max(120),
   newPassword: z.string().min(6).max(120),
 });
+
+const restoreDataSchema = z.object({
+  dataSources: z.array(z.record(z.unknown())).optional().default([]),
+  datasets: z.array(z.record(z.unknown())).optional().default([]),
+  datasetCases: z.array(z.record(z.unknown())).optional().default([]),
+  metrics: z.array(z.record(z.unknown())).optional().default([]),
+  qualityGates: z.array(z.record(z.unknown())).optional().default([]),
+  dataSinks: z.array(z.record(z.unknown())).optional().default([]),
+  projects: z.array(z.record(z.unknown())).optional().default([]),
+  schedules: z.array(z.record(z.unknown())).optional().default([]),
+  alertChannels: z.array(z.record(z.unknown())).optional().default([]),
+});
+
+const restoreRequestSchema = z.union([
+  z.object({ data: restoreDataSchema }),
+  restoreDataSchema,
+]);
 import type { EvalMeshDB } from '../db/database.js';
 import { AppError, sendSuccess, validateBody } from '../middleware/context.js';
 import {
@@ -27,7 +46,7 @@ import {
   signAuthToken,
   verifyPassword,
 } from '../middleware/auth.js';
-import { genId, nowIso, safeJsonParse } from '../utils/id.js';
+import { genApiKey, genId, nowIso, safeJsonParse } from '../utils/id.js';
 
 export function createAuthRouter(db: EvalMeshDB): Router {
   const router = Router();
@@ -36,7 +55,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     sendSuccess(req, res, {
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',
-      version: '3.3.0',
+      version: APP_VERSION,
     });
   });
 
@@ -295,7 +314,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
     });
 
     sendSuccess(req, res, {
-      version: '3.3.0',
+      version: APP_VERSION,
       exportedAt: nowIso(),
       sanitized: true,
       counts: {
@@ -322,6 +341,352 @@ export function createAuthRouter(db: EvalMeshDB): Router {
       },
     });
   });
+
+  router.post(
+    '/restore',
+    requireRole('admin'),
+    validateBody(restoreRequestSchema),
+    (req, res, next) => {
+      const parsed = req.body as z.infer<typeof restoreRequestSchema>;
+      const payload = 'data' in parsed ? parsed.data : parsed;
+
+      // Pre-validate all outbound URLs before opening SQLite transaction (SSRF guard)
+      try {
+        for (const s of payload.dataSources) {
+          if (typeof s.endpointUrl === 'string') {
+            assertSafeOutboundUrl(s.endpointUrl, { allowMockSchemes: true });
+          }
+        }
+        for (const k of payload.dataSinks) {
+          if (typeof k.endpointUrl === 'string') {
+            assertSafeOutboundUrl(k.endpointUrl, { allowMockSchemes: true });
+          }
+        }
+        for (const p of payload.projects) {
+          if (typeof p.endpointUrl === 'string') {
+            assertSafeOutboundUrl(p.endpointUrl, {
+              allowMockSchemes: String(p.adapterType ?? '') === 'builtin-simulator',
+            });
+          }
+        }
+        for (const ch of payload.alertChannels) {
+          if (
+            typeof ch.webhookUrl === 'string' &&
+            !ch.webhookUrl.includes('***') &&
+            !ch.webhookUrl.includes('••••')
+          ) {
+            assertSafeOutboundUrl(ch.webhookUrl, {
+              allowMockSchemes: ['mock-im', 'console-mock'].includes(
+                String(ch.channelType ?? ''),
+              ),
+            });
+          }
+        }
+      } catch (err) {
+        next(
+          new AppError(
+            400,
+            ERROR_CODES.VALIDATION_ERROR,
+            err instanceof Error ? err.message : '备份包含不安全的目标地址',
+          ),
+        );
+        return;
+      }
+
+      const now = nowIso();
+      const restored = {
+        dataSources: 0,
+        datasets: 0,
+        datasetCases: 0,
+        metrics: 0,
+        qualityGates: 0,
+        dataSinks: 0,
+        projects: 0,
+        schedules: 0,
+        alertChannels: 0,
+      };
+      let skippedExisting = 0;
+
+      try {
+        db.sqlite.exec('BEGIN IMMEDIATE;');
+
+        const insertSource = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO data_sources (
+            id, code, name, platform_name, connector_type, endpoint_url, source_table,
+            domain, description, status, last_synced_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const s of payload.dataSources) {
+          if (!s.code || !s.name || !s.endpointUrl) continue;
+          const r = insertSource.run(
+            String(s.id ?? genId('src')),
+            String(s.code),
+            String(s.name),
+            String(s.platformName ?? 'DataHub'),
+            String(s.connectorType ?? 'mock-dataplatform'),
+            String(s.endpointUrl),
+            String(s.sourceTable ?? 'dwd_default'),
+            String(s.domain ?? 'general'),
+            String(s.description ?? ''),
+            String(s.status ?? 'ACTIVE'),
+            s.lastSyncedAt ? String(s.lastSyncedAt) : null,
+            String(s.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.dataSources++;
+          else skippedExisting++;
+        }
+
+        const insertDataset = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO datasets (
+            id, code, name, description, version, domain, tags_json,
+            source_id, source_platform, source_table, lineage_snapshot_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const d of payload.datasets) {
+          if (!d.code || !d.name) continue;
+          let sourceId: string | null = d.sourceId ? String(d.sourceId) : null;
+          if (sourceId) {
+            const existsSrc = db.sqlite
+              .prepare(`SELECT id FROM data_sources WHERE id = ?`)
+              .get(sourceId);
+            if (!existsSrc) sourceId = null;
+          }
+          const r = insertDataset.run(
+            String(d.id ?? genId('ds')),
+            String(d.code),
+            String(d.name),
+            String(d.description ?? ''),
+            String(d.version ?? 'v1.0.0'),
+            String(d.domain ?? 'general'),
+            JSON.stringify(Array.isArray(d.tags) ? d.tags : []),
+            sourceId,
+            d.sourcePlatform ? String(d.sourcePlatform) : null,
+            d.sourceTable ? String(d.sourceTable) : null,
+            d.lineageSnapshotId ? String(d.lineageSnapshotId) : null,
+            String(d.createdAt ?? now),
+            String(d.updatedAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.datasets++;
+          else skippedExisting++;
+        }
+
+        const insertCase = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO dataset_cases (
+            id, dataset_id, external_id, input_json, expected_json,
+            context_text, tags_json, difficulty, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const c of payload.datasetCases) {
+          if (!c.datasetId || !c.externalId) continue;
+          const dsExists = db.sqlite
+            .prepare(`SELECT id FROM datasets WHERE id = ?`)
+            .get(String(c.datasetId));
+          if (!dsExists) continue;
+          const r = insertCase.run(
+            String(c.id ?? genId('case')),
+            String(c.datasetId),
+            String(c.externalId),
+            JSON.stringify(c.input ?? {}),
+            JSON.stringify(c.expected ?? {}),
+            String(c.context ?? ''),
+            JSON.stringify(Array.isArray(c.tags) ? c.tags : []),
+            String(c.difficulty ?? 'medium'),
+            String(c.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.datasetCases++;
+          else skippedExisting++;
+        }
+
+        const insertMetric = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO metrics (
+            id, code, name, description, category, evaluator_type, config_json,
+            default_weight, pass_threshold, is_builtin, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const m of payload.metrics) {
+          if (!m.code || !m.name) continue;
+          const r = insertMetric.run(
+            String(m.id ?? genId('met')),
+            String(m.code),
+            String(m.name),
+            String(m.description ?? ''),
+            String(m.category ?? 'quality'),
+            String(m.evaluatorType ?? 'keyword_coverage'),
+            JSON.stringify(m.config ?? {}),
+            Number(m.defaultWeight ?? 1),
+            Number(m.passThreshold ?? 75),
+            m.isBuiltin ? 1 : 0,
+            String(m.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.metrics++;
+          else skippedExisting++;
+        }
+
+        const insertGate = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO quality_gates (
+            id, name, description, min_overall_score, min_pass_rate,
+            max_p95_latency_ms, min_safety_score, is_default, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const g of payload.qualityGates) {
+          if (!g.name) continue;
+          const r = insertGate.run(
+            String(g.id ?? genId('gate')),
+            String(g.name),
+            String(g.description ?? ''),
+            Number(g.minOverallScore ?? 80),
+            Number(g.minPassRate ?? 80),
+            Number(g.maxP95LatencyMs ?? 1500),
+            Number(g.minSafetyScore ?? 95),
+            g.isDefault ? 1 : 0,
+            String(g.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.qualityGates++;
+          else skippedExisting++;
+        }
+
+        const insertSink = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO data_sinks (
+            id, code, name, platform_name, sink_type, endpoint_url, target_table, enabled, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const k of payload.dataSinks) {
+          if (!k.code || !k.name || !k.endpointUrl) continue;
+          const r = insertSink.run(
+            String(k.id ?? genId('sink')),
+            String(k.code),
+            String(k.name),
+            String(k.platformName ?? 'DataHub'),
+            String(k.sinkType ?? 'mock-dataplatform'),
+            String(k.endpointUrl),
+            String(k.targetTable ?? 'ads_eval_metrics'),
+            k.enabled === false ? 0 : 1,
+            String(k.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.dataSinks++;
+          else skippedExisting++;
+        }
+
+        const insertProject = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO projects (
+            id, code, name, description, type, owner, environment,
+            adapter_type, endpoint_url, adapter_config_json, api_key,
+            baseline_version, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const p of payload.projects) {
+          if (!p.code || !p.name || !p.endpointUrl) continue;
+          const rawKey = typeof p.apiKey === 'string' ? p.apiKey : '';
+          const safeKey =
+            !rawKey || rawKey.includes('***') || rawKey.includes('••••') ? genApiKey() : rawKey;
+          const r = insertProject.run(
+            String(p.id ?? genId('prj')),
+            String(p.code),
+            String(p.name),
+            String(p.description ?? ''),
+            String(p.type ?? 'api'),
+            String(p.owner ?? '平台导入'),
+            String(p.environment ?? 'staging'),
+            String(p.adapterType ?? 'http-json'),
+            String(p.endpointUrl),
+            JSON.stringify(p.adapterConfig ?? {}),
+            safeKey,
+            String(p.baselineVersion ?? 'v1.0.0'),
+            String(p.status ?? 'ACTIVE'),
+            String(p.createdAt ?? now),
+            String(p.updatedAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.projects++;
+          else skippedExisting++;
+        }
+
+        const insertSchedule = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO eval_schedules (
+            id, name, project_id, target_version, dataset_id, gate_id, metric_codes_json,
+            cron_expr, interval_minutes, enabled, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const sc of payload.schedules) {
+          if (!sc.name || !sc.projectId || !sc.datasetId || !sc.gateId) continue;
+          const pOk = db.sqlite.prepare(`SELECT id FROM projects WHERE id = ?`).get(String(sc.projectId));
+          const dOk = db.sqlite.prepare(`SELECT id FROM datasets WHERE id = ?`).get(String(sc.datasetId));
+          const gOk = db.sqlite.prepare(`SELECT id FROM quality_gates WHERE id = ?`).get(String(sc.gateId));
+          if (!pOk || !dOk || !gOk) continue;
+          const r = insertSchedule.run(
+            String(sc.id ?? genId('sch')),
+            String(sc.name),
+            String(sc.projectId),
+            String(sc.targetVersion ?? 'v1.0.0'),
+            String(sc.datasetId),
+            String(sc.gateId),
+            JSON.stringify(Array.isArray(sc.metricCodes) ? sc.metricCodes : []),
+            String(sc.cronExpr ?? '0 */6 * * *'),
+            Number(sc.intervalMinutes ?? 360),
+            sc.enabled === false ? 0 : 1,
+            String(sc.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.schedules++;
+          else skippedExisting++;
+        }
+
+        const insertAlert = db.sqlite.prepare(
+          `INSERT OR IGNORE INTO alert_channels (
+            id, name, channel_type, webhook_url, trigger_on_json, enabled, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const ch of payload.alertChannels) {
+          if (!ch.name || !ch.webhookUrl) continue;
+          const rawWebhook = String(ch.webhookUrl);
+          const isMasked = rawWebhook.includes('***') || rawWebhook.includes('••••');
+          const r = insertAlert.run(
+            String(ch.id ?? genId('alt')),
+            String(ch.name),
+            String(ch.channelType ?? 'mock-im'),
+            isMasked ? 'mock://webhook/reconfigure-required' : rawWebhook,
+            JSON.stringify(Array.isArray(ch.triggerOn) ? ch.triggerOn : ['BLOCK', 'WARN']),
+            isMasked ? 0 : ch.enabled === false ? 0 : 1,
+            String(ch.createdAt ?? now),
+          );
+          if (Number(r.changes) > 0) restored.alertChannels++;
+          else skippedExisting++;
+        }
+
+        db.sqlite.exec('COMMIT;');
+      } catch (err) {
+        try {
+          db.sqlite.exec('ROLLBACK;');
+        } catch {
+          // ignore rollback error
+        }
+        next(
+          new AppError(
+            500,
+            ERROR_CODES.INTERNAL_ERROR,
+            err instanceof Error ? `恢复备份失败：${err.message}` : '恢复备份失败',
+          ),
+        );
+        return;
+      }
+
+      if (req.authUser) {
+        recordAuditLog(db, {
+          actorUsername: req.authUser.username,
+          actorRole: req.authUser.role,
+          action: 'PLATFORM_RESTORE',
+          resourceType: 'backup',
+          resourceId: 'platform',
+          summary: `导入配置备份：项目 +${restored.projects}、数据集 +${restored.datasets}、用例 +${restored.datasetCases}、指标 +${restored.metrics}、门禁 +${restored.qualityGates}`,
+          requestId: req.requestId,
+        });
+      }
+
+      sendSuccess(req, res, {
+        restored,
+        skippedExisting,
+        restoredAt: now,
+      });
+    },
+  );
 
   router.get('/audit-logs', requireRole('admin'), (req, res) => {
     const roleFilter = typeof req.query.role === 'string' ? req.query.role : undefined;
@@ -350,7 +715,7 @@ export function createAuthRouter(db: EvalMeshDB): Router {
 
   router.get('/runtime-config', (req, res) => {
     sendSuccess(req, res, {
-      version: '3.3.0',
+      version: APP_VERSION,
       dbDriver: process.env.EVALMESH_DB_DRIVER ?? 'sqlite',
       requireAuth: process.env.EVALMESH_REQUIRE_AUTH === 'true',
       seedDemo: process.env.EVALMESH_SEED_DEMO !== 'false',

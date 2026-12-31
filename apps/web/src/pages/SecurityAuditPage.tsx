@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   ClipboardList,
   Cpu,
   Download,
+  ExternalLink,
+  FileJson2,
   KeyRound,
   RefreshCw,
   ShieldCheck,
+  Upload,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -60,6 +64,8 @@ export function SecurityAuditPage({
 
   const [createOpen, setCreateOpen] = useState(false);
   const [pwdOpen, setPwdOpen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const [uForm, setUForm] = useState({
     username: '',
@@ -166,6 +172,29 @@ export function SecurityAuditPage({
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : '导出备份失败（需管理员权限）', 'error');
+    }
+  };
+
+  const handleRestoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setRestoring(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const result = await api.restorePlatformBackup(parsed);
+      const r = result.restored;
+      const totalImported = Object.values(r).reduce((acc, n) => acc + Number(n || 0), 0);
+      onToast(
+        `配置恢复完成：新增 ${totalImported} 项（项目 +${r.projects ?? 0} · 数据集 +${r.datasets ?? 0} · 用例 +${r.datasetCases ?? 0} · 指标 +${r.metrics ?? 0}），跳过已存在 ${result.skippedExisting} 项`,
+      );
+      void loadAll();
+    } catch (err) {
+      onToast(err instanceof Error ? `导入恢复失败：${err.message}` : '导入恢复失败', 'error');
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -418,22 +447,43 @@ export function SecurityAuditPage({
 
       {/* Tab 3: Runtime Config */}
       {subTab === 'runtime' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 text-xs">
+        <div className="space-y-6 text-xs">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Cpu className="h-4 w-4 text-zinc-700" />
                 当前服务运行态配置
               </div>
-              <button
-                onClick={handleExportBackup}
-                disabled={!isAdmin}
-                title={isAdmin ? '导出脱敏配置 JSON 备份' : '仅平台管理员 (admin) 可导出全平台备份'}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-200/80 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <Download className="h-3.5 w-3.5" />
-                导出平台配置备份 (JSON)
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleRestoreFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => restoreInputRef.current?.click()}
+                  disabled={!isAdmin || restoring}
+                  title={isAdmin ? '事务性幂等导入历史备份 JSON（跳过已存在记录）' : '仅平台管理员 (admin) 可恢复备份'}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/80 px-3 py-1.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100/80 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {restoring ? '正在恢复...' : '导入配置备份'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  disabled={!isAdmin}
+                  title={isAdmin ? '导出脱敏配置 JSON 备份' : '仅平台管理员 (admin) 可导出全平台备份'}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-900 hover:bg-zinc-200/80 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出平台配置备份 (JSON)
+                </button>
+              </div>
             </div>
             {runtime && (
               <div className="space-y-2.5">
@@ -470,9 +520,11 @@ export function SecurityAuditPage({
 {`# 1. 开启强认证、纯净生产库与 AES-256-GCM 独立加密密钥
 EVALMESH_REQUIRE_AUTH=true
 EVALMESH_SEED_DEMO=false
+EVALMESH_BLOCK_PRIVATE_URLS=true
 EVALMESH_JWT_SECRET=replace-with-your-32byte-secret
 EVALMESH_SECRET_KEY=replace-with-another-32byte-secret
 EVALMESH_ADMIN_PASSWORD=your-strong-admin-password
+CORS_ORIGIN=https://eval.your-domain.com
 
 # 2. 评测并发度与后台定时巡检开关
 EVALMESH_CONCURRENCY=4
@@ -484,6 +536,62 @@ EVALMESH_JUDGE_API_KEY=sk-xxxxxxxxxxxxxxxxxxxx
 EVALMESH_JUDGE_MODEL=deepseek-chat`}
             </pre>
           </div>
+        </div>
+
+        {/* Production Observability & OpenAPI Integration Endpoints */}
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Activity className="h-4 w-4 text-teal-700" />
+            生产可观测性与 OpenAPI 标准契约端点
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {[
+              {
+                title: 'OpenAPI 3.0.3 规范',
+                path: '/api/v1/openapi.json',
+                desc: '可直接导入 Postman / Apifox / Swagger 自动生成外部系统客户端',
+                icon: FileJson2,
+              },
+              {
+                title: '生产就绪探针 (Readiness)',
+                path: '/api/v1/ready',
+                desc: '校验 SQLite 实时读写、活跃任务数与 RSS 内存，适配 K8s / Nginx 健康检查',
+                icon: ShieldCheck,
+              },
+              {
+                title: 'Prometheus 监控指标',
+                path: '/api/v1/metrics/prometheus',
+                desc: '输出项目/评测集/任务通过率与 Outbox 投递计数，支持独立 Scrape Token',
+                icon: Activity,
+              },
+            ].map((ep) => {
+              const Icon = ep.icon;
+              return (
+                <a
+                  key={ep.path}
+                  href={ep.path}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 transition hover:border-teal-300 hover:bg-teal-50/40"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                        <Icon className="h-3.5 w-3.5 text-teal-700" />
+                        {ep.title}
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 text-slate-400 transition group-hover:text-teal-700" />
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{ep.desc}</p>
+                  </div>
+                  <div className="mt-2.5 font-mono text-[11px] font-medium text-teal-800">
+                    GET {ep.path}
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
         </div>
       )}
 

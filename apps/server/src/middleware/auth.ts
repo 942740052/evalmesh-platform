@@ -114,6 +114,19 @@ export function mapUserRow(row: Record<string, unknown>): UserAccount {
 export function authContextMiddleware(db: EvalMeshDB) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const authHeader = req.header('authorization');
+
+    // Optional dedicated Prometheus scrape token for /api/v1/metrics/prometheus
+    const metricsToken = process.env.EVALMESH_METRICS_TOKEN?.trim();
+    if (req.path === '/api/v1/metrics/prometheus' && metricsToken) {
+      const provided =
+        req.header('x-evalmesh-metrics-token')?.trim() ||
+        (authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '');
+      if (provided && provided === metricsToken) {
+        next();
+        return;
+      }
+    }
+
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.slice(7).trim();
       const verified = verifyAuthToken(token);
@@ -133,10 +146,12 @@ export function authContextMiddleware(db: EvalMeshDB) {
       return;
     }
 
-    // Open API uses X-EvalMesh-Key; only login/status/health are public auth routes
+    // Open API uses X-EvalMesh-Key; only health/ready/openapi/login/status are public routes
     if (
       req.path.startsWith('/api/v1/open') ||
       req.path === '/api/v1/health' ||
+      req.path === '/api/v1/ready' ||
+      req.path === '/api/v1/openapi.json' ||
       req.path === '/api/v1/auth/login' ||
       req.path === '/api/v1/auth/status'
     ) {

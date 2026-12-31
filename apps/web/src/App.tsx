@@ -61,8 +61,16 @@ const NAV_ITEMS: Array<{
   { key: 'security', label: '权限与审计', sub: 'RBAC & Audit', icon: ShieldCheck },
 ];
 
+const VALID_NAV_KEYS = new Set<NavKey>(NAV_ITEMS.map((i) => i.key));
+
+function readNavKeyFromHash(): NavKey {
+  if (typeof window === 'undefined') return 'overview';
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as NavKey;
+  return VALID_NAV_KEYS.has(raw) ? raw : 'overview';
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavKey>('overview');
+  const [activeTab, setActiveTab] = useState<NavKey>(readNavKeyFromHash);
   const [navPayload, setNavPayload] = useState<Record<string, string> | undefined>(undefined);
   const [navNonce, setNavNonce] = useState(0);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
@@ -113,6 +121,15 @@ export function App() {
     };
   }, []);
 
+  // Sync browser Back/Forward & hash deep-links
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveTab(readNavKeyFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -146,16 +163,20 @@ export function App() {
   };
 
   const handleNavigate = (tab: string, payload?: Record<string, string>) => {
-    setActiveTab(tab as NavKey);
+    const nextTab: NavKey = VALID_NAV_KEYS.has(tab as NavKey) ? (tab as NavKey) : 'overview';
+    setActiveTab(nextTab);
     setNavPayload(payload);
     setNavNonce((n) => n + 1);
     setMobileMenuOpen(false);
+    if (typeof window !== 'undefined' && window.location.hash !== `#${nextTab}`) {
+      window.location.hash = `#${nextTab}`;
+    }
   };
 
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] text-xs text-slate-500">
-        正在初始化 EvalMesh-衡脉评测中台 v3.3...
+        正在初始化 EvalMesh-衡脉评测中台 v3.4...
       </div>
     );
   }
@@ -177,7 +198,7 @@ export function App() {
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-semibold tracking-tight text-slate-900">EvalMesh</span>
               <span className="rounded bg-teal-50 px-1.5 py-0 font-mono text-[10px] font-medium text-teal-700">
-                v3.3
+                v3.4
               </span>
             </div>
             <div className="text-[11px] text-slate-500">衡脉评测中台</div>

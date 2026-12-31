@@ -1,5 +1,7 @@
-# EvalMesh-衡脉评测中台 — 阿里云 2C2G 单容器超低内存镜像
-# 后端 Express 直接托管前端 React 静态构建产物，省去额外 Nginx 容器，运行时内存约 60-90MB。
+# EvalMesh-衡脉评测中台 — 阿里云 2C2G 单容器生产加固镜像 (v3.4)
+# 1. 多阶段构建 + npm prune --omit=dev 剥离所有开发依赖，显著缩小镜像体积与攻击面
+# 2. 非 root 用户 (USER node) 运行 + SQLite 持久化目录权限预置
+# 3. 后端 Express 直接托管前端 React 静态构建产物，运行时内存约 60-90MB
 
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -15,7 +17,7 @@ RUN npm ci --no-audit --no-fund
 COPY packages/ packages/
 COPY apps/ apps/
 
-RUN npm run build
+RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-alpine
 WORKDIR /app
@@ -25,18 +27,22 @@ ENV HOST=0.0.0.0
 ENV SERVE_STATIC_WEB=true
 ENV WEB_DIST_DIR=/app/apps/web/dist
 ENV EVALMESH_DB_PATH=/app/data/evalmesh.db
-ENV NODE_OPTIONS=--max-old-space-size=256
+ENV NODE_OPTIONS="--max-old-space-size=256 --no-warnings=ExperimentalWarning"
 
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/shared/package.json ./packages/shared/
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/apps/server/package.json ./apps/server/
-COPY --from=builder /app/apps/server/dist ./apps/server/dist
-COPY --from=builder /app/apps/web/dist ./apps/web/dist
+RUN mkdir -p /app/data && chown -R node:node /app
+
+COPY --from=builder --chown=node:node /app/package.json ./
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/packages/shared/package.json ./packages/shared/
+COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=node:node /app/apps/server/package.json ./apps/server/
+COPY --from=builder --chown=node:node /app/apps/server/dist ./apps/server/dist
+COPY --from=builder --chown=node:node /app/apps/web/dist ./apps/web/dist
+
+USER node
 
 EXPOSE 4100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:4100/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:4100/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "apps/server/dist/index.js"]

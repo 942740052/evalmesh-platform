@@ -94,9 +94,12 @@ export function maskApiKey(apiKey: string): string {
 }
 
 export function maskWebhookUrl(url: string): string {
-  if (!url || url.startsWith('mock://')) return url;
+  if (!url || url.startsWith('mock://') || url.startsWith('internal://')) return url;
   try {
     const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return url;
+    }
     const segments = parsed.pathname.split('/').filter(Boolean);
     if (segments.length > 0) {
       segments[segments.length - 1] = MASKED_SECRET;

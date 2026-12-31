@@ -1,4 +1,4 @@
-# EvalMesh-衡脉评测中台 (v3.3)
+# EvalMesh-衡脉评测中台 (v3.4)
 
 > **统一多项目质量度量与数据中台双向联动的企业级通用评测中枢**  
 > Universal Evaluation Middle Platform bridging ANY Business/AI/Data/Algorithm Project & Data Middle Platform.
@@ -6,7 +6,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Release](https://img.shields.io/badge/Version-3.3.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
+[![Release](https://img.shields.io/badge/Version-3.4.0-0F766E)](docs/05-ROADMAP-迭代规划.md)
 
 ---
 
@@ -21,12 +21,13 @@
 
 ---
 
-## v3.3 全链路安全加固、严格 RBAC 与「青瓷雅灰」通用评测中枢
+## v3.4 生产交付闭环、全链路可观测性与灾备恢复
 
-- **100% 严格四角色 RBAC 权限闭环**：后端全量写接口、审计日志、配置备份及严格模式下的指标导出均精确挂载角色鉴权（`403` / `401`）；非管理员自动脱敏项目 API Key；前端全页面按角色智能联动禁用提示与只读横幅。
-- **全面纵深安全防护**：防云厂商元数据 SSRF（阻断阿里云 `100.100.100.200` / AWS `169.254.169.254` 及 `file://` 等非法协议，支持 `EVALMESH_BLOCK_PRIVATE_URLS=true`）；防 `regex_match` 正则 ReDoS 拒绝服务；防 EDP CSV 公式注入；动态读取 JWT 密钥并开启弱密钥警告；`CORS_ORIGIN` 白名单生效；修复删除任务后 `run_no` 唯一键冲突与 `PAUSED` 项目拦截。
-- **幂等增量血缘同步 & 12 大通用/AI 算子**：上游同步基于内容 Diff 与 `SHA-256` 确定性指纹避免重复刷新版本；支持无限自定义项目类型、`raw-input` 零改造 REST 透传及嵌套多字段断言/数值容限/正则契约。
-- **温润融洽的「青瓷雅灰」设计体系**：浅灰瓷画布 + 温润青黛（`#0F766E`）+ 浅色分屏登录页 + 浅色毛玻璃 Toast，1280px 评测列表零截断。
+- **全平台灾备恢复闭环（Backup & Restore）**：在脱敏配置导出 (`GET /api/v1/auth/backup`) 基础上，新增事务性幂等恢复接口 (`POST /api/v1/auth/restore`) 与控制台「导入配置备份」按钮；导入前自动通过 SSRF 防护校验、为脱敏项目重新签发独立 API Key、已存在记录幂等跳过。
+- **生产级可观测性与标准 OpenAPI 3.0**：新增 `/api/v1/ready` 实时数据库就绪探针、`/api/v1/metrics/prometheus` Prometheus 指标端点（支持 `EVALMESH_METRICS_TOKEN` 独立抓取鉴权）、`/api/v1/openapi.json` 实时 OpenAPI 3.0.3 规范文档，以及生产 JSON / 开发单行结构化 HTTP 访问日志。
+- **容器与部署脚本安全加固**：生产 Dockerfile 引入 `npm prune --omit=dev` 剥离全部构建依赖并切换非 root `USER node`；阿里云一键部署脚本 (`deploy/aliyun/deploy-aliyun.sh`) 首次初始化自动生成 32 字节随机密钥、强管理员密码并默认开启 `EVALMESH_REQUIRE_AUTH=true` 与内网 SSRF 防护。
+- **前端工程韧性**：全局 `ErrorBoundary` 兜底隔离渲染异常，URL Hash 同步支持 F5 刷新留页与浏览器前进/后退。
+- **安全治理 & 通用评测基座（v3.1–v3.3）**：100% 严格四角色 RBAC、云元数据 SSRF/ReDoS/CSV 注入防护、AES-256-GCM 凭证加密、幂等血缘同步、无限自定义项目类型 + 12 大通用/AI 算子与温润「青瓷雅灰」设计体系。
 
 ---
 
@@ -68,7 +69,7 @@ npm run build
 # 3. 启动本地开发环境（后端 :4100 + 前端 :5173）
 npm run dev
 
-# 4. 运行类型检查与自动化测试（32/32 通过）
+# 4. 运行类型检查与自动化测试（33/33 通过）
 npm run typecheck
 npm test
 
@@ -79,5 +80,5 @@ npm run demo:mesh
 npm run sync:kba
 ```
 
-启动后访问前端控制台：`http://localhost:5173`（后端健康检查：`http://localhost:4100/api/v1/health`）。  
-生产部署请配置 `.env`：`EVALMESH_REQUIRE_AUTH=true`、`EVALMESH_SEED_DEMO=false` 及独立 `EVALMESH_JWT_SECRET` / `EVALMESH_SECRET_KEY`，或直接使用 [`deploy/aliyun/`](deploy/aliyun) 一键部署。
+启动后访问前端控制台：`http://localhost:5173`（就绪探针：`http://localhost:4100/api/v1/ready` · OpenAPI 3.0：`http://localhost:4100/api/v1/openapi.json`）。  
+生产部署请直接运行 [`deploy/aliyun/deploy-aliyun.sh`](deploy/aliyun/deploy-aliyun.sh)（首次部署自动生成高强度随机密钥与强密码并开启强认证），或参照 [`.env.example`](.env.example) 手动配置生产参数。

@@ -278,6 +278,15 @@ export const api = {
       counts: Record<string, number>;
       data: Record<string, unknown>;
     }>('/auth/backup'),
+  restorePlatformBackup: (payload: Record<string, unknown>) =>
+    request<{
+      restored: Record<string, number>;
+      skippedExisting: number;
+      restoredAt: string;
+    }>('/auth/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   listAuditLogs: (role?: string) => {
     const qs = role && role !== 'all' ? `?role=${encodeURIComponent(role)}` : '';
     return request<AuditLogEntry[]>(`/auth/audit-logs${qs}`);

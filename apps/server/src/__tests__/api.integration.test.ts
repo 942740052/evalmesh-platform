@@ -1,4 +1,7 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
@@ -434,9 +437,10 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
   });
 
   it('supports full v3.0 CRUD lifecycle, deletion guards, alert test, user update, and sanitized backup', async () => {
-    // 0. Health version bumped to 3.3.0
+    // 0. Health version bumped to 3.4.0
     const health = await request(app).get('/api/v1/health');
-    expect(health.body.data.version).toBe('3.3.0');
+    expect(health.body.data.version).toBe('3.4.0');
+    expect(health.body.data.db).toBe('OK');
 
     // 1. Project create & delete
     const projRes = await request(app).post('/api/v1/projects').send({
@@ -613,7 +617,7 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     // 9. Sanitized platform backup export (no password hashes, plaintext secrets, or raw webhook tokens)
     const backup = await request(app).get('/api/v1/auth/backup');
     expect(backup.status).toBe(200);
-    expect(backup.body.data.version).toBe('3.3.0');
+    expect(backup.body.data.version).toBe('3.4.0');
     expect(backup.body.data.sanitized).toBe(true);
     const backupText = JSON.stringify(backup.body.data);
     expect(backupText).not.toContain('passwordHash');
@@ -900,5 +904,145 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     // Clean up temporary runs
     await request(app).delete(`/api/v1/runs/${r2.body.data.id}`);
     await request(app).delete(`/api/v1/runs/${r3.body.data.id}`);
+  });
+
+  it('delivers v3.4 observability (/ready, OpenAPI 3.0, Prometheus), backup/restore round-trip, and static SPA hosting', async () => {
+    // 1. Production readiness probe (/api/v1/ready)
+    const readyRes = await request(app).get('/api/v1/ready');
+    expect(readyRes.status).toBe(200);
+    expect(readyRes.body.data.status).toBe('UP');
+    expect(readyRes.body.data.db).toBe('OK');
+    expect(readyRes.body.data.version).toBe('3.4.0');
+    expect(readyRes.body.data.activeRuns).toBe(0);
+    expect(readyRes.body.data.memoryRssMb).toBeGreaterThan(0);
+
+    // 2. Live OpenAPI 3.0.3 spec
+    const openapiRes = await request(app).get('/api/v1/openapi.json');
+    expect(openapiRes.status).toBe(200);
+    expect(openapiRes.body.openapi).toBe('3.0.3');
+    expect(openapiRes.body.info.version).toBe('3.4.0');
+    expect(openapiRes.body.paths['/ready']).toBeDefined();
+    expect(openapiRes.body.paths['/auth/restore']).toBeDefined();
+    expect(openapiRes.body.paths['/open/gate-check']).toBeDefined();
+
+    // 3. Prometheus text exposition & scrape token protection
+    const promRes = await request(app).get('/api/v1/metrics/prometheus');
+    expect(promRes.status).toBe(200);
+    expect(promRes.headers['content-type']).toContain('text/plain');
+    expect(promRes.text).toContain('evalmesh_projects_total');
+    expect(promRes.text).toContain('evalmesh_datasets_total');
+    expect(promRes.text).toContain('evalmesh_runs_total');
+    expect(promRes.text).toContain('evalmesh_gate_pass_rate');
+
+    const prevAuth = process.env.EVALMESH_REQUIRE_AUTH;
+    const prevMetricsToken = process.env.EVALMESH_METRICS_TOKEN;
+    process.env.EVALMESH_REQUIRE_AUTH = 'true';
+    process.env.EVALMESH_METRICS_TOKEN = 'prom_secret_test_token_123';
+    try {
+      expect((await request(app).get('/api/v1/metrics/prometheus')).status).toBe(401);
+      expect(
+        (
+          await request(app)
+            .get('/api/v1/metrics/prometheus')
+            .set('Authorization', 'Bearer prom_secret_test_token_123')
+        ).status,
+      ).toBe(200);
+      // /ready and /openapi.json remain accessible for probes/docs
+      expect((await request(app).get('/api/v1/ready')).status).toBe(200);
+      expect((await request(app).get('/api/v1/openapi.json')).status).toBe(200);
+    } finally {
+      if (prevAuth === undefined) delete process.env.EVALMESH_REQUIRE_AUTH;
+      else process.env.EVALMESH_REQUIRE_AUTH = prevAuth;
+      if (prevMetricsToken === undefined) delete process.env.EVALMESH_METRICS_TOKEN;
+      else process.env.EVALMESH_METRICS_TOKEN = prevMetricsToken;
+    }
+
+    // 4. Full Backup -> Clean DB -> Idempotent Restore round-trip + SSRF validation
+    const backupRes = await request(app).get('/api/v1/auth/backup');
+    expect(backupRes.status).toBe(200);
+    expect(backupRes.body.data.version).toBe('3.4.0');
+    const backupPayload = backupRes.body.data as {
+      counts: Record<string, number>;
+      data: Record<string, unknown>;
+    };
+    expect(backupPayload.counts.projects).toBeGreaterThan(0);
+    expect(backupPayload.counts.datasets).toBeGreaterThan(0);
+    expect(backupPayload.counts.datasetCases).toBeGreaterThan(0);
+
+    const freshDb = new EvalMeshDB(':memory:');
+    try {
+      const freshApp = createApp(freshDb);
+
+      // SSRF payload inside restore must be rejected with 400
+      const ssrfRestore = await request(freshApp).post('/api/v1/auth/restore').send({
+        data: {
+          projects: [
+            {
+              code: 'proj_bad_ssrf',
+              name: 'SSRF 恶意备份项目',
+              adapterType: 'http-json',
+              endpointUrl: 'http://100.100.100.200/latest/meta-data/',
+            },
+          ],
+        },
+      });
+      expect(ssrfRestore.status).toBe(400);
+      expect(ssrfRestore.body.message).toContain('SSRF');
+
+      // First restore imports everything cleanly
+      const restore1 = await request(freshApp).post('/api/v1/auth/restore').send(backupPayload);
+      expect(restore1.status).toBe(200);
+      expect(restore1.body.data.restored.projects).toBe(backupPayload.counts.projects);
+      expect(restore1.body.data.restored.datasets).toBe(backupPayload.counts.datasets);
+      expect(restore1.body.data.restored.datasetCases).toBe(backupPayload.counts.datasetCases);
+      expect(restore1.body.data.restored.metrics).toBe(backupPayload.counts.metrics);
+      expect(restore1.body.data.restored.qualityGates).toBe(backupPayload.counts.qualityGates);
+
+      // Second restore is 100% idempotent (0 new rows, all skipped)
+      const restore2 = await request(freshApp).post('/api/v1/auth/restore').send(backupPayload);
+      expect(restore2.status).toBe(200);
+      expect(restore2.body.data.restored.projects).toBe(0);
+      expect(restore2.body.data.restored.datasets).toBe(0);
+      expect(restore2.body.data.skippedExisting).toBeGreaterThan(0);
+
+      // Restored projects received fresh non-masked API keys
+      const restoredProjs = await request(freshApp).get('/api/v1/projects');
+      expect(restoredProjs.status).toBe(200);
+      expect((restoredProjs.body.data as Array<{ apiKey: string }>).length).toBe(
+        backupPayload.counts.projects,
+      );
+      expect((restoredProjs.body.data as Array<{ apiKey: string }>)[0].apiKey).toMatch(/^em_live_/);
+    } finally {
+      freshDb.close();
+    }
+
+    // 5. Single-container static SPA serving mode (SERVE_STATIC_WEB=true)
+    const tmpWebDir = fs.mkdtempSync(path.join(os.tmpdir(), 'evalmesh-spa-'));
+    fs.writeFileSync(
+      path.join(tmpWebDir, 'index.html'),
+      '<!doctype html><html><body><div id="root">EvalMesh SPA OK</div></body></html>',
+      'utf8',
+    );
+    const prevStatic = process.env.SERVE_STATIC_WEB;
+    const prevDist = process.env.WEB_DIST_DIR;
+    process.env.SERVE_STATIC_WEB = 'true';
+    process.env.WEB_DIST_DIR = tmpWebDir;
+    try {
+      const spaApp = createApp(db);
+      const spaRouteRes = await request(spaApp).get('/workspace/dashboard');
+      expect(spaRouteRes.status).toBe(200);
+      expect(spaRouteRes.text).toContain('EvalMesh SPA OK');
+
+      // Unknown /api/* paths must still return JSON 404, never index.html
+      const missingApiRes = await request(spaApp).get('/api/v1/nonexistent-endpoint');
+      expect(missingApiRes.status).toBe(404);
+      expect(missingApiRes.body.code).toBe('NOT_FOUND');
+    } finally {
+      if (prevStatic === undefined) delete process.env.SERVE_STATIC_WEB;
+      else process.env.SERVE_STATIC_WEB = prevStatic;
+      if (prevDist === undefined) delete process.env.WEB_DIST_DIR;
+      else process.env.WEB_DIST_DIR = prevDist;
+      fs.rmSync(tmpWebDir, { recursive: true, force: true });
+    }
   });
 });
