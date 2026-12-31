@@ -1016,7 +1016,7 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
       freshDb.close();
     }
 
-    // 5. Single-container static SPA serving mode (SERVE_STATIC_WEB=true)
+    // 5. Single-container static SPA serving mode (SERVE_STATIC_WEB=true) even under EVALMESH_REQUIRE_AUTH=true
     const tmpWebDir = fs.mkdtempSync(path.join(os.tmpdir(), 'evalmesh-spa-'));
     fs.writeFileSync(
       path.join(tmpWebDir, 'index.html'),
@@ -1025,23 +1025,30 @@ describe('EvalMesh-衡脉评测中台 API & Data Mesh Integration', () => {
     );
     const prevStatic = process.env.SERVE_STATIC_WEB;
     const prevDist = process.env.WEB_DIST_DIR;
+    const prevAuthSpa = process.env.EVALMESH_REQUIRE_AUTH;
     process.env.SERVE_STATIC_WEB = 'true';
     process.env.WEB_DIST_DIR = tmpWebDir;
+    process.env.EVALMESH_REQUIRE_AUTH = 'true';
     try {
       const spaApp = createApp(db);
+      const spaRootRes = await request(spaApp).get('/');
+      expect(spaRootRes.status).toBe(200);
+      expect(spaRootRes.text).toContain('EvalMesh SPA OK');
+
       const spaRouteRes = await request(spaApp).get('/workspace/dashboard');
       expect(spaRouteRes.status).toBe(200);
       expect(spaRouteRes.text).toContain('EvalMesh SPA OK');
 
-      // Unknown /api/* paths must still return JSON 404, never index.html
-      const missingApiRes = await request(spaApp).get('/api/v1/nonexistent-endpoint');
-      expect(missingApiRes.status).toBe(404);
-      expect(missingApiRes.body.code).toBe('NOT_FOUND');
+      // API endpoints remain strictly 401 protected under EVALMESH_REQUIRE_AUTH=true
+      const protectedApiRes = await request(spaApp).get('/api/v1/projects');
+      expect(protectedApiRes.status).toBe(401);
     } finally {
       if (prevStatic === undefined) delete process.env.SERVE_STATIC_WEB;
       else process.env.SERVE_STATIC_WEB = prevStatic;
       if (prevDist === undefined) delete process.env.WEB_DIST_DIR;
       else process.env.WEB_DIST_DIR = prevDist;
+      if (prevAuthSpa === undefined) delete process.env.EVALMESH_REQUIRE_AUTH;
+      else process.env.EVALMESH_REQUIRE_AUTH = prevAuthSpa;
       fs.rmSync(tmpWebDir, { recursive: true, force: true });
     }
   });

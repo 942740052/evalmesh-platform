@@ -113,6 +113,12 @@ export function mapUserRow(row: Record<string, unknown>): UserAccount {
 
 export function authContextMiddleware(db: EvalMeshDB) {
   return (req: Request, _res: Response, next: NextFunction): void => {
+    // Non-API paths (e.g. compiled React SPA & static assets when SERVE_STATIC_WEB=true) bypass API auth
+    if (!req.path.startsWith('/api/')) {
+      next();
+      return;
+    }
+
     const authHeader = req.header('authorization');
 
     // Optional dedicated Prometheus scrape token for /api/v1/metrics/prometheus
