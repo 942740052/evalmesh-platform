@@ -22,7 +22,7 @@ import type {
   UserAccount,
 } from '@evalmesh/shared';
 
-const BASE = '/api/v1';
+const BASE = './api/v1';
 const TOKEN_STORAGE_KEY = 'evalmesh_auth_token';
 
 export function getStoredAuthToken(): string | null {

@@ -569,7 +569,7 @@ EVALMESH_JUDGE_MODEL=deepseek-chat`}
               return (
                 <a
                   key={ep.path}
-                  href={ep.path}
+                  href={`.${ep.path}`}
                   target="_blank"
                   rel="noreferrer"
                   className="group flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 transition hover:border-teal-300 hover:bg-teal-50/40"
